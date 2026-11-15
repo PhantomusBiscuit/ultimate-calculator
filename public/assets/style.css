@@ -931,17 +931,16 @@ dialog#result-types-dialog {
     }
     .icon { font-family: 'mdi'; }
     .accelerator {
-      margin-left: 24px; opacity: 0.5;
-      font-size: 0.85em; white-space: nowrap;
+      margin-left: 24px; font-size: 0.85em; white-space: nowrap;
     }
   }
 }
 .shortcut {
   display: inline-grid; grid-auto-flow: column;
-  gap: 0.125em; height: fit-content;
+  height: fit-content;
   background: var(--bg-dark);
   border: 0.125em solid var(--bg-dark-2);
-  border-radius: 8px; padding: 0.0625em 0.25em;
+  border-radius: 8px; padding: 0.25em 0.25em;
   align-items: center; justify-content: center;
   font-size: inherit; width: max-content;
   *, *::before, *::after {
@@ -986,7 +985,7 @@ dialog#result-types-dialog {
   50% { opacity: 1; }
   100% { opacity: 0; }
 }
-.global-actions {
+.global-actions, .global-actions-d3e028a7-fd56-4ce0-80d1-8494b82e7312 {
   & {
     position: fixed;
     top: env(titlebar-area-y, 0px); left: env(titlebar-area-x, 0px);
@@ -1007,13 +1006,14 @@ dialog#result-types-dialog {
    * because there are title bar overlays, close, minimize, maximize and always-on-top
    * buttons are hidden
    */
-  .close, .minimize, .maximize, .keep-above, i[style^=width] {
+  .close, .minimize, .maximize, .keep-above, i[style^=width],
+  &::part(close), &::part(minimize), &::part(maximize), &::part(keep-above) {
     display: none;
   }
   > * {
     user-select: none;
   }
-  img {
+  img, &::part(favicon) {
     height: 100%; aspect-ratio: 1 / 1; padding: 4px;
     -webkit-app-region: nodrag;
   }
@@ -1022,12 +1022,12 @@ dialog#result-types-dialog {
     background: var(--bg-light) !important;
     &:focus { outline: none; }
   }
-  > button, > img {
+  > button, > img, &::part(btn), &::part(favicon) {
     border-radius: 37.5% !important;
     text-shadow: none;
   }
-  > img { background: var(--bg-dark); }
-  .title {
+  > img, &::part(favicon) { background: var(--bg-dark); }
+  .title, &::part(title) {
     align-content: center; flex: 1;
     overflow: hidden; white-space: nowrap;
     text-overflow: ellipsis; word-break: none;

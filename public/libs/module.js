@@ -25,9 +25,16 @@
       const fmt = typeof args[0] === 'string' ? args.shift() : '';
       return original.apply(console, [`${orig()} %c${stamp()}%c ${fmt}`, stampStyle(type), '', ...args]);
     };
-  }
+  };
 })();
 
+if (parent !== window) {
+  document.body.querySelectorAll(':not(.global-actions)').forEach(item => item.remove());
+  const el = document.createElement('.loading');
+  el.innerHTML = '<i class="mdi mdi-alert-circle"></i> This app cannot be run in a frame.';
+  document.body.append(el);
+  throw new (class IFrameError extends Error{})('This app cannot be run in a frame.');
+}
 const codeStyle = 'background-color: canvas; padding: 1.5px 6px; border-radius: 4px';
 const observer = new PerformanceObserver((list) => {
   list.getEntries().forEach(entry => {
@@ -41,22 +48,22 @@ const /** @type {Array<{ label: ContextMenuItemName; submenu: any[] }>} */ menu 
     label: 'File',
     submenu: [
       { label: 'Zoom: 0 (100%)', enabled: false, id: 'zoom-indicator' },
-      { label: 'Zoom in', accelerator: 'CmdOrCtrl+=', role: 'zoomIn', enabled: false },
-      { label: 'Zoom out', accelerator: 'CmdOrCtrl+-', role: 'zoomOut', enabled: false },
-      { label: 'Zoom reset', accelerator: 'CmdOrCtrl+0', role: 'resetZoom', enabled: false },
+      { label: 'Zoom in', accelerator: ['Ctrl', '='], role: 'zoomIn', enabled: false },
+      { label: 'Zoom out', accelerator: ['Ctrl', '-'], role: 'zoomOut', enabled: false },
+      { label: 'Zoom reset', accelerator: ['Ctrl', '0'], role: 'resetZoom', enabled: false },
       { type: 'separator' },
-      { label: 'Cut', accelerator: 'CmdOrCtrl+X', role: 'cut' },
-      { label: 'Copy', accelerator: 'CmdOrCtrl+C', role: 'copy' },
-      { label: 'Paste', accelerator: 'CmdOrCtrl+V', role: 'paste' },
+      { label: 'Cut', accelerator: ['Ctrl', 'X'], role: 'cut' },
+      { label: 'Copy', accelerator: ['Ctrl', 'C'], role: 'copy' },
+      { label: 'Paste', accelerator: ['Ctrl', 'V'], role: 'paste' },
       { type: 'separator' },
-      { label: 'Reload', accelerator: 'CmdOrCtrl+R', role: 'reload' },
-      { label: 'Force reload', accelerator: 'CmdOrCtrl+Shift+R', role: 'forceReload' },
-      { label: 'Preferences', click: () => uc.openNewWindow('./settings.html'), accelerator: 'CmdOrCtrl+,' },
+      { label: 'Reload', accelerator: ['Ctrl', 'R'], role: 'reload' },
+      { label: 'Force reload', accelerator: ['Ctrl', 'Shift', 'R'], role: 'forceReload' },
+      { label: 'Preferences', click: () => uc.openNewWindow('./settings.html'), accelerator: ['Ctrl', ','] },
       { type: 'separator' },
-      { label: 'Quit', accelerator: 'CmdOrCtrl+Q', role: 'close' },
+      { label: 'Quit', accelerator: ['Ctrl', 'Q'], role: 'close' },
     ],
   },
-  { label: 'Debug', submenu: [{ label: 'Toggle DevTools', accelerator: 'F12', role: 'toggleDevTools' }] },
+  { label: 'Debug', submenu: [{ label: 'Toggle DevTools', accelerator: ['F12'], role: 'toggleDevTools', enabled: false }] },
   {
     label: 'Help',
     get submenu() {
@@ -66,8 +73,10 @@ const /** @type {Array<{ label: ContextMenuItemName; submenu: any[] }>} */ menu 
   {
     label: 'About',
     submenu: [
-      { label: 'Manual', click: () => uc.openNewWindow('./manual.html') },
+      { label: 'Manual', click: () => uc.openNewWindow('./manual.html'), accelerator: ['Shift', 'F1'] },
       { get label() { return 'Version: ' + uc.version }, enabled: false },
+      { type: 'separator' },
+      { label: 'About this app', click: () => uc.openNewWindow(location.protocol === 'uc:' ? '//local/index.html' : '../index.html'), accelerator: ['Ctrl', 'F1'] },
     ],
   },
 ];
@@ -319,7 +328,7 @@ try {
           return performance.now();
         },
         updateHelp: async function() {},
-        version: '3.4.13',
+        version: '0.4.13',
         __proto__: {
           [Symbol.toStringTag]: 'LegacyElectronAPI'
         },
@@ -1336,7 +1345,7 @@ var o = {
         const marker = $n('span');
         marker.className = 'marker';
         marker.innerHTML = item.checked
-          ? '<i class="mdi mdi-checkbox-marked-outline"></i>'
+          ? '<i class="mdi mdi-checkbox-marked"></i>'
           : '<i class="mdi mdi-checkbox-blank-outline"></i>';
         marker.style.minWidth = '1.1em';
         marker.style.textAlign = 'center';
@@ -1350,8 +1359,18 @@ var o = {
       row.append(text);
 
       if (item.accelerator) {
-        const acc = Object.assign($n('span'), { className: 'accelerator' });
-        acc.textContent = item.accelerator;
+        const acc = Object.assign($n('span'), { className: 'accelerator shortcut' });
+        let subElements = [];
+        item.accelerator?.forEach?.(shortcut => {
+          let subEl = $n('div');
+          if (['ctrl','shift','alt','super','left','right','up','down','space'].includes((shortcut ?? '').toLowerCase()))
+            subEl.setAttribute('key', shortcut.toLowerCase());
+          else subEl.setAttribute('key', shortcut);
+          subElements.push(subEl);
+        });
+        acc.innerHTML = subElements.map(a => a.outerHTML).join('\n');;
+        console.log(acc);
+
         row.append(acc);
       }
 
@@ -1381,7 +1400,6 @@ var o = {
             openPopovers.delete(activeSub);
             activeSub = null;
           }
-          // forbidden line :3
           if (subPop) return;
           subPop = Object.assign($n('div'), { className: 'context-menu sub' });
           document.body.append(subPop);
@@ -1396,9 +1414,12 @@ var o = {
             submenuTimer = setTimeout(closeSub, 250);
           });
         };
+        row.addEventListener('click', () => {
+          openSub(); clearTimeout(submenuTimer);
+        });
         row.addEventListener('mouseenter', openSub);
         row.addEventListener('mouseleave', () => {
-          submenuTimer = setTimeout(closeSub, 250);
+          submenuTimer = setTimeout(closeSub, 400);
         });
       }
 
@@ -1407,10 +1428,13 @@ var o = {
         row.addEventListener('click', () => {
           if (item.type === 'checkbox' || item.type === 'radio') item.checked = !item.checked;
           item.click?.(item);
-          closeAll();
+          console.log(item);
+
+          if (!item.submenu || (!!item.type && item.type !== 'submenu')) closeAll();
         });
       }
 
+      row.role = 'menuitem';
       pop.append(row);
     };
 
@@ -1430,9 +1454,17 @@ var o = {
         openPopovers.has(n) || (n instanceof Element && n.classList?.contains('context-menu'))
       );
       const onDocDown = (e) => { if (!isInsideMenu(e)) closeAll(); };
-      const onDocKeydown = (e) => { if (e.key === 'Escape') closeAll(); };
+      const onDocKeydown = (e) => {
+        if (e.key === 'Escape') closeAll();
+      };
       document.addEventListener('mousedown', onDocDown, true);
       document.addEventListener('keydown', onDocKeydown);
+      let focus = () => {
+        let el = [...pop.children].find(a => !a.disabled)
+        if (el)
+          el.focus();
+      };
+      focus();
       const origClose = closeAll;
       closeAll = () => {
         document.removeEventListener('mousedown', onDocDown, true);

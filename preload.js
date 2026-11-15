@@ -33,7 +33,7 @@
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 const { versions, env, pid, platform } = require('process');
 const { release } = require('os');
-const { readFileSync, readdirSync, existsSync, statSync, statfsSync } = require('fs');
+const { readFileSync, readdirSync, existsSync, statSync, statfsSync, Dirent } = require('fs');
 const { version } = require('./package.json');
 
 const api = {
@@ -145,7 +145,7 @@ const api = {
    * @param {string} symbolColor
    * @param {number} height
    */
-  changeOverlayColor: function (bg, symbolColor, height) {
+  changeOverlayColor: function(bg, symbolColor, height) {
     height = Math.max(32, parseInt(String(height)) || 32);
     ipcRenderer.send('window', 'changeColorOfOverlay', { color: bg, symbolColor, height, id: webFrame.frameToken });
   },
@@ -188,28 +188,29 @@ const api = {
 
   [Symbol.toStringTag]: 'UltimateCalculatorAPI',
 };
+const symbolType = Object.getOwnPropertySymbols(new Dirent()).find(a => a.description === 'type');
 
 contextBridge.exposeInMainWorld('uc', api);
 contextBridge.exposeInMainWorld('fs', {
-  readFileSync(...args) {
-    return readFileSync(...args);
+  readFileSync(path, ...args) {
+    return readFileSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
   },
-  readdirSync(...args) {
-    return readdirSync(...args);
+  readdirSync(path, ...args) {
+    return readdirSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
   },
-  existsSync(...args) {
-    return existsSync(...args);
+  existsSync(path, ...args) {
+    return existsSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
   },
-  statSync(...args) {
-    return statSync(...args);
+  statSync(path, ...args) {
+    return statSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
   },
-  statfsSync(...args) {
-    return statfsSync(...args);
+  statfsSync(path, ...args) {
+    return statfsSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
   },
   getType(input) {
     if (typeof input === 'string') {
       try {
-        const stats = statSync(input);
+        const stats = statSync(__dirname + '/' + new URL(path, 'example://./').pathname);
         return stats.isFile()
           ? 'file'
           : stats.isDirectory()
@@ -231,7 +232,7 @@ contextBridge.exposeInMainWorld('fs', {
       }
     }
     if (input && typeof input === 'object') {
-      const typeSymbol = Object.getOwnPropertySymbols(input).find(sym => sym.description === 'type');
+      const typeSymbol = symbolType;
 
       if (!typeSymbol) return 'unknown';
       const typeValue = input[typeSymbol];
@@ -257,47 +258,46 @@ contextBridge.exposeInMainWorld('fs', {
 
     return 'unknown';
   },
+  symbolType
 });
 
 window.addEventListener('DOMContentLoaded', () => {
   let $ = document.querySelector.bind(document);
-  let parse = function () {
+  let parse = function() {
     const text = arguments[0];
     const el = document.createElement('_');
     el.innerHTML = text;
     return el.firstChild;
   };
-  if (!$('.global-actions')) {
-    $('html').dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    $('html').style.setProperty('--accent', 210);
-    $('head').append(
-      parse(
-        '<link class="__ultimate_calculator_injected_stylesheet" href="uc://public/assets/style.css" rel="stylesheet">'
-      )
-    );
-    $('body').prepend(
-      parse(
-        `<header class="global-actions"><button class="btn-transparent close" title="Close" onclick="api.close()"><i class="mdi-window-close"></i></button><button class="btn-transparent maximize" title="Maximize" onclick="api.toggleMaximize()"><i class="mdi-window-maximize"></i></button><button class="btn-transparent minimize" title="Minimize" onclick="api.minimize()"><i class="mdi-minus"></i></button><i style="width: 8px;"></i><button class="btn-transparent keep-above" title="Keep this window above others" data-on="false"><i class="mdi-chevron-up"></i></button><span class="title"><code style="overflow:hidden;text-overflow:ellipsis;width:100%">${[...location.href].map(a => '&#x' + a.codePointAt().toString(16) + ';').join('')}</code></span><img id="app-favicon" src="uc://local/favicon.svg" alt="TuneFlow"></header>`
-      )
-    );
-    $('body').style.cssText =
-      'padding: 4px !important; padding-top: calc(env(titlebar-area-height, var(--global-actions-height)) + 4px) !important;';
+  if (!$('[class^=\'global-actions\']')) {
+    $('body').innerHTML = `<iframe sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals"></iframe>`;
+    $('iframe').src = location.href;
+    $('iframe').style = 'width:100%;height:100%;border:none';
+    $('head').append(parse('<link rel="stylesheet" href="//public/assets/style.css">'));
+    $('body').prepend(parse(`<header class="global-actions"></header>`));
 
-    const maximizeBtn = $('.global-actions .maximize [class^=mdi]');
-    const alwaysOnTopBtn = $('.global-actions .keep-above');
+    $('body').dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    $('body').style.setProperty('--accent', 210);
+    $('body').style.gridTemplateRows = 'unset !important';
 
-    $('.global-actions .keep-above').onclick = () => api?.toggleKeepOnTop?.();
-    api?.onWindowState?.(state => {
-      alwaysOnTopBtn.setAttribute('data-on', `${state?.isAlwaysOnTop ?? false}`);
-      maximizeBtn.className = state?.isMaximized ? 'mdi-window-restore' : 'mdi-window-maximize';
-      maximizeBtn.setAttribute('data-on', state.isFullScreen);
-    });
-    api?.isAlwaysOnTop?.()?.then(state => {
-      alwaysOnTopBtn.setAttribute('data-on', `${state ?? false}`);
-    });
-    api?.isMaximized?.()?.then(state => {
-      maximizeBtn.className = state ? 'mdi-window-restore' : 'mdi-window-maximize';
-    });
+    $('.global-actions').innerHTML = `<button class="btn-transparent close" title="Close" onclick="api.close()" part="close btn"><i class="mdi-window-close"></i></button><button class="btn-transparent maximize" title="Maximize" onclick="api.toggleMaximize()" part="maximize btn"><i class="mdi-window-maximize"></i></button><button class="btn-transparent minimize" title="Minimize" onclick="api.minimize()" part="minimize btn"><i class="mdi-minus"></i></button><i style="width: 8px;"></i><button class="btn-transparent keep-above" title="Keep this window above others" data-on="false" part="keep-above btn"><i class="mdi-chevron-up"></i></button><span class="title" part="title"><code style="overflow:hidden;text-overflow:ellipsis;width:100%">${[...location.href].map(a => '&#x' + a.codePointAt().toString(16) + ';').join('')}</code></span><img id="app-favicon" src="uc://local/favicon.svg" alt="UC" part="favicon">`;
+    $('body').style.padding = 'calc(env(titlebar-area-height, var(--global-actions-height)) + 4px) 4px 4px 4px !important';
+
+    // const maximizeBtn = shadowRoot.querySelector('.maximize [class^=mdi]');
+    // const alwaysOnTopBtn = shadowRoot.querySelector('.keep-above');
+
+    // shadowRoot.querySelector('.keep-above').onclick = () => api?.toggleKeepOnTop?.();
+    // api?.onWindowState?.(state => {
+    //   alwaysOnTopBtn.setAttribute('data-on', `${state?.isAlwaysOnTop ?? false}`);
+    //   maximizeBtn.className = state?.isMaximized ? 'mdi-window-restore' : 'mdi-window-maximize';
+    //   maximizeBtn.setAttribute('data-on', state.isFullScreen);
+    // });
+    // api?.isAlwaysOnTop?.()?.then(state => {
+    //   alwaysOnTopBtn.setAttribute('data-on', `${state ?? false}`);
+    // });
+    // api?.isMaximized?.()?.then(state => {
+    //   maximizeBtn.className = state ? 'mdi-window-restore' : 'mdi-window-maximize';
+    // });
   }
 });
 

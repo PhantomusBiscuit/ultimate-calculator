@@ -362,46 +362,38 @@ function createWindow(url) {
       isFullscreen: win.isFullScreen(),
     });
   };
-
   let menu = Menu.buildFromTemplate([
     {
       label: 'File',
       submenu: [
         { label: 'Zoom: 0 (100%)', enabled: false, id: 'zoom-indicator' },
-        { label: 'Zoom in', accelerator: 'CmdOrCtrl+=', role: 'zoomIn' },
-        { label: 'Zoom out', accelerator: 'CmdOrCtrl+-', role: 'zoomOut' },
-        { label: 'Zoom reset', accelerator: 'CmdOrCtrl+0', role: 'resetZoom' },
+        { label: 'Zoom in', accelerator: 'Ctrl+=', role: 'zoomIn' },
+        { label: 'Zoom out', accelerator: 'Ctrl+-', role: 'zoomOut' },
+        { label: 'Zoom reset', accelerator: 'Ctrl+0', role: 'resetZoom' },
         { type: 'separator' },
-        { label: 'Cut', accelerator: 'CmdOrCtrl+X', role: 'cut' },
-        { label: 'Copy', accelerator: 'CmdOrCtrl+C', role: 'copy' },
-        { label: 'Paste', accelerator: 'CmdOrCtrl+V', role: 'paste' },
+        { label: 'Cut', accelerator: 'Ctrl+X', role: 'cut' },
+        { label: 'Copy', accelerator: 'Ctrl+C', role: 'copy' },
+        { label: 'Paste', accelerator: 'Ctrl+V', role: 'paste' },
         { type: 'separator' },
-        { label: 'Reload', accelerator: 'CmdOrCtrl+R', role: 'reload' },
-        { label: 'Force reload', accelerator: 'CmdOrCtrl+Shift+R', role: 'forceReload' },
-        {
-          label: 'Preferences',
-          click: () => newWindow({ maximizable: false, minimizable: true }, 'uc://public/settings.html'),
-          accelerator: 'CmdOrCtrl+,',
-        },
+        { label: 'Reload', accelerator: 'Ctrl+R', role: 'reload' },
+        { label: 'Force reload', accelerator: 'Ctrl+Shift+R', role: 'forceReload' },
+        { label: 'Preferences', click: () => newWindow('uc://public/settings.html'), accelerator: 'Ctrl+,' },
         { type: 'separator' },
-        { label: 'Quit', accelerator: 'CmdOrCtrl+Q', role: 'close' },
+        { label: 'Quit', accelerator: 'Ctrl+Q', role: 'close' },
       ],
     },
     { label: 'Debug', submenu: [{ label: 'Toggle DevTools', accelerator: 'F12', role: 'toggleDevTools' }] },
-    { label: 'Help', id: 'help-entry', submenu: [] },
     {
-      label: 'Alt. shortcuts',
-      visible: false,
-      submenu: [{ label: 'Zoom in', accelerator: 'CmdOrCtrl+Shift+=', role: 'zoomIn' }],
+      label: 'Help', id: 'help-entry',
+      submenu: [{ label: 'Loading...', enabled: false }],
     },
     {
       label: 'About',
       submenu: [
-        {
-          label: 'Manual',
-          click: () => newWindow({ maximizable: true, minimizable: true }, 'uc://public/manual.html'),
-        },
-        { label: 'Version: ' + version, enabled: false },
+        { label: 'Manual', click: () => newWindow('uc://public/manual.html'), accelerator: 'Shift+F1' },
+        { get label() { return 'Version: ' + version }, enabled: false },
+        { type: 'separator' },
+        { label: 'About this app', click: () => newWindow('uc://local/index.html'), accelerator: 'Ctrl+F1' },
       ],
     },
   ]);

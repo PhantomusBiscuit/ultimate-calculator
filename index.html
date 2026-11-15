@@ -99,7 +99,7 @@
       display: block; margin-bottom: 0.25lh; padding: 4px 8px;
       border-radius: 8px;
     }
-    pre { padding: 4px 8px; border-radius: 6px; }
+    pre { padding: 4px 8px; border-radius: 6px; overflow: auto; }
     kbd {
       background: var(--bg-dark); padding: 2px 6px;
       border-radius: 6px;
@@ -139,41 +139,6 @@
     */.hljs{background:light-dark(#fff,#0d1117);color:light-dark(#24292e,#c9d1d9);color-scheme:light dark}.hljs-doctag,.hljs-keyword,.hljs-meta .hljs-keyword,.hljs-template-tag,.hljs-template-variable,.hljs-type,.hljs-variable.language_{color:light-dark(#d73a49,#ff7b72)}.hljs-title,.hljs-title.class_,.hljs-title.class_.inherited__,.hljs-title.function_{color:light-dark(#6f42c1,#d2a8ff)}.hljs-attr,.hljs-attribute,.hljs-literal,.hljs-meta,.hljs-number,.hljs-operator,.hljs-selector-attr,.hljs-selector-class,.hljs-selector-id,.hljs-variable{color:light-dark(#005cc5,#79c0ff)}.hljs-meta .hljs-string,.hljs-regexp,.hljs-string{color:light-dark(#032f62,#a5d6ff)}.hljs-built_in,.hljs-symbol{color:light-dark(#e36209,#ffa657)}.hljs-code,.hljs-comment,.hljs-formula{color:light-dark(#6a737d,#8b949e)}.hljs-name,.hljs-quote,.hljs-selector-pseudo,.hljs-selector-tag{color:light-dark(#22863a,#7ee787)}.hljs-subst{color:light-dark(#24292e,#c9d1d9)}.hljs-section{color:light-dark(#005cc5,#1f6feb);font-weight:700}.hljs-bullet{color:light-dark(#735c0f,#f2cc60)}.hljs-emphasis{font-style:italic}.hljs-emphasis,.hljs-strong{color:light-dark(#24292e,#c9d1d9)}.hljs-strong{font-weight:700}.hljs-addition{background-color:light-dark(#f0fff4,#033a16);color:light-dark(#22863a,#aff5b4)}.hljs-deletion{background-color:light-dark(#ffeef0,#67060c);color:light-dark(#b31d28,#ffdcd7)}
   </style>
   <script src="./public/libs/highlight.js"></script>
-  <script type="module">
-    import showdown from './public/libs/showdown+esm.js';
-    const converter = new showdown.Converter({
-      ghCompatibleHeaderId: true,
-      parseImgDimensions: true,
-      simplifiedAutoLink: true,
-      excludeTrailingPunctuationFromURLs: true,
-      tasklists: true,
-      tables: true,
-      strikethrough: true,
-      emoji: true,
-      openLinksInNewWindow: true,
-      backslashEscapesHTMLTags: true,
-    });
-    let res = await fetch('./README.md');
-    document.querySelector('main').innerHTML = converter.makeHtml(await res.text());
-    document.querySelectorAll('pre > code').forEach(item => {
-      item.parentElement.setAttribute('data-language', item.classList[0]);
-      item.outerHTML = hljs.highlight(item.textContent, { language: item.classList[0], }).value;
-    });
-    window.load = async (path) => {
-      if (!['./README.md', './LICENSE.md', './THIRD_PARTY_NOTICES.md'].includes(path))
-        throw new TypeError('Specified path cannot be accessed.');
-
-      let res = await fetch(path);
-      document.querySelector('main').innerHTML = converter.makeHtml(await res.text());
-      document.querySelectorAll('pre > code').forEach(item => {
-        item.parentElement.setAttribute('data-language', item.classList[0]);
-        item.outerHTML = hljs.highlight(item.textContent, { language: item.classList[0], }).value;
-      });
-    };
-    Object.defineProperty(window, 'load', {
-      configurable: false, enumerable: false, writable: false
-    });
-  </script>
 </head>
 <body>
   <nav>
@@ -195,7 +160,45 @@
     </div>
   </main>
   <footer>
-    <div id="copyright">Copyright &COPY; 2026 PhantomusBiscuit &ndash; <a target="_blank" href="https://phantomusbiscuit.github.io/ultimate-calculator">https://phantomusbiscuit.github.io/ultimate-calculator</a></div>
+    <div id="copyright">Copyright &COPY; 2026 PhantomusBiscuit &ndash; <a href="https://phantomusbiscuit.github.io/ultimate-calculator">https://phantomusbiscuit.github.io/ultimate-calculator</a></div>
   </footer>
 </body>
+<script type="module">
+  resizeTo(850, 700)
+  import showdown from './public/libs/showdown+esm.js';
+  const converter = new showdown.Converter({
+    ghCompatibleHeaderId: true,
+    parseImgDimensions: true,
+    simplifiedAutoLink: true,
+    excludeTrailingPunctuationFromURLs: true,
+    tasklists: true,
+    tables: true,
+    strikethrough: true,
+    emoji: true,
+    openLinksInNewWindow: true,
+    backslashEscapesHTMLTags: true,
+  });
+  let res = await fetch('./README.md');
+  document.querySelector('main').innerHTML = converter.makeHtml(await res.text());
+  document.querySelectorAll('pre > code').forEach(item => {
+    if (item.className === '') return;
+    item.parentElement.setAttribute('data-language', item.classList[0]);
+    item.outerHTML = hljs.highlight(item.textContent, { language: item.classList[0], }).value;
+  });
+  window.load = async (path) => {
+    if (!['./README.md', './LICENSE.md', './THIRD_PARTY_NOTICES.md'].includes(path))
+      throw new TypeError('Specified path cannot be accessed.');
+
+    let res = await fetch(path);
+    document.querySelector('main').innerHTML = converter.makeHtml(await res.text());
+    document.querySelectorAll('pre > code').forEach(item => {
+
+      item.parentElement.setAttribute('data-language', item.classList[0]);
+      item.outerHTML = hljs.highlight(item.textContent, { language: item.classList[0], }).value;
+    });
+  };
+  Object.defineProperty(window, 'load', {
+    configurable: false, enumerable: false, writable: false
+  });
+</script>
 </html>

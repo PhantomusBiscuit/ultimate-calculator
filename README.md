@@ -7,8 +7,12 @@
 > [!WARNING]
 > The app is still in development
 
-<!-- [![License](https://img.shields.io/github/license/PhantomusBiscuit/ultimate-calculator)](./LICENSE.md) ![GitHub release (latest by date)](https://img.shields.io/github/v/release/PhantomusBiscuit/ultimate-calculator) -->
-![Version 3.4.13](https://img.shields.io/badge/version-3.4.13-blue)
+[![License](https://img.shields.io/github/package-json/license/PhantomusBiscuit/ultimate-calculator?style=plastic&color=red)](https://polyformproject.org/licenses/noncommercial/1.0.0)
+![Version](https://img.shields.io/github/package-json/version/PhantomusBiscuit/ultimate-calculator?style=plastic)
+![Website state](https://img.shields.io/website.svg?url=https%3A%2F%2Fphantomusbiscuit.github.io%2Fultimate-calculator&style=plastic)
+<br><br>
+<div align="center"><a href="https://phantomusbiscuit.github.io/ultimate-calculator/public" style="border:0;padding:8px 32px;border-radius:99px;background-color:#0080ff;color:#fff">Open app</a>&nbsp;&nbsp;<a href="https://github.com/PhantomusBiscuit/ultimate-calculator/archive/refs/heads/main.zip" style="border:0;padding:8px 32px;border-radius:99px;background-color:#0080ff80;color:#fff">Download source code</a></div>
+<br><br>
 
 Ultimate Calculator is a desktop calculator built on [Electron](https://www.electronjs.org/) and [mathjs](https://mathjs.org/). It combines a keyboard-first calculator interface with a full computer-algebra engine: evaluate expressions, simplify to exact fractions, switch between number bases, inspect variables, and look up mathjs functions without leaving the app.
 

@@ -15,7 +15,10 @@
   <script src="libs/module.js" type="module"></script>
   <style>
     main { gap: 4px; grid-template-rows: auto 1fr; }
-    .buttons { display: flex; gap: 4px;  > * { flex: 1; position: relative; } }
+    .buttons { display: flex; gap: 4px; flex-wrap: wrap; > * { flex: 1; position: relative; } }
+    .buttons button {
+      white-space: nowrap; flex-shrink: 0; width: max-content;
+    }
     .content {
       display: grid; background: var(--bg-light);
       overflow: auto; font-family: var(--font-mono);
@@ -23,7 +26,10 @@
       grid-auto-rows: min-content;
       width: 100%; max-height: 100%;
     }
-    main[wrap-text] .line-content { white-space: pre-wrap; word-break: break-all; }
+    main[wrap-text] .line-content {
+      white-space: pre-wrap; word-break: break-all;
+      word-wrap: break-word;
+    }
     .line {
       position: relative;
       display: grid; grid-template-columns: auto 1fr;
@@ -39,10 +45,13 @@
         width: 32px; padding-right: 4px;
       }
     }
-    main[wrap-text] .wrap-text::before {
-      content: /*mdi-check*/'\F012C'; font-family: mdi;
-      position: absolute; left: 6px; top: 50%;
-      transform: translateY(-50%); font-size: 75%;
+    main[wrap-text] .wrap-text,
+    main[format-text] .format-text {
+      &::before {
+        content: /*mdi-check*/'\F012C'; font-family: mdi;
+        position: absolute; left: 6px; top: 50%;
+        transform: translateY(-50%); font-size: 75%;
+      }
     }
     .loading {
       position: absolute; top: 32px;
@@ -64,8 +73,9 @@
   <main>
     <div class="buttons">
       <button class="btn-neutral wrap-text" onclick="document.querySelector('main').toggleAttribute('wrap-text')"><i class="mdi mdi-wrap"></i> Wrap text</button>
+      <button class="btn-neutral format-text"><i class="mdi mdi-format-align-left"></i> Format text</button>
       <button class="btn-neutral screenshot" onclick="screenshot()"><i class="mdi mdi-monitor-screenshot"></i> Save as PNG</button>
-      <select name="Themes" id="theme" onchange="selectTheme()">
+      <select name="Themes" id="theme" onchange="window.selectTheme()">
         <option value="a11y-dark">A11Y Dark</option>
         <option value="a11y-light">A11Y Light</option>
         <option value="androidstudio">Android Studio</option>
@@ -76,7 +86,7 @@
         <option value="github-dark">GitHub Dark</option>
         <option value="github">GitHub Light</option>
         <option value="gml">GML</option>
-        <option value="googlecode">Googlecode</option>
+        <option value="googlecode-light">Googlecode</option>
         <option value="idea">Idea Light</option>
         <option value="intellij-light">Intellij Light</option>
         <option value="lightfair">Lightfair</option>
@@ -87,9 +97,9 @@
         <option value="panda-syntax-dark">Panda Syntax Dark</option>
         <option value="shades-of-purple">Shades Of Purple</option>
         <option value="tokyo-night-dark">Tokyo Night Dark</option>
-        <option value="vs">Visual Studio</option>
+        <option value="vs-light">Visual Studio</option>
         <option value="vs2015">Visual Studio 2015</option>
-        <option value="xcode">Xcode</option>
+        <option value="xcode-light">Xcode</option>
       </select>
     </div>
     <div class="content"></div>
@@ -98,11 +108,14 @@
 </body>
 <scripts>
   <script type="module">
-    import { $, getSettings, Compressor } from "./libs/module.js";
+    import { $, getSettings, Compressor } from './libs/module.js';
+    import simplyBeautiful from './libs/simply-beautiful+esm.js';
     let c = new Compressor({ format: 'gzip', output: 'base64' });
+    let text = '';
 
-    function selectTheme() {
-      if ($('#theme').selectedOptions[0].textContent.match(/\blight\b/gi)) $('.content').setAttribute('data-theme', 'light');
+    window.selectTheme = function() {
+      if ($('#theme').selectedOptions[0].value.match(/\blight\b/gi))
+        $('.content').setAttribute('data-theme', 'light');
       else $('.content').setAttribute('data-theme', 'dark');
       $('.hljs-theme').href =
         `//public/assets/${$('#theme').value}.min.css`;
@@ -112,22 +125,26 @@
         .map((a, i) => `<section class="line" name="${i+1}"><div class="line-content">${a}</div></section>`)
         .join('\n');
     }
+    $('.format-text').addEventListener('click', () => {
+      const formatted = $('main').toggleAttribute('format-text');
+      if (formatted)
+        $('.content').innerHTML = format(simplyBeautiful.js(text, { indent_size: 2 }));
+      else
+        $('.content').innerHTML = format(text);
+    });
     async function screenshot() {
       $('.content').style.overflow = 'visible';
-      // await uc.screenshot((await snapdom.toPng($('.content'), { embedFonts: true, useCORS: true })).src);
       let /** @type {string} */ dataURL = (await html2canvas($('.content'))).toDataURL();
       $('.content').style.overflow = '';
       await uc.screenshot(dataURL);
     }
     async function main() {
-      window.addEventListener('blur', () => $('.global-actions').style.opacity = 0.5);
-      window.addEventListener('focus', () => $('.global-actions').style.opacity = 1);
       $('.hljs-theme').href = `//public/assets/${getSettings().javascriptTheme}.min.css`;
       $('#theme').value = getSettings().javascriptTheme;
 
       const mainElement = $('.content');
-      let text = await c.decompressText(new URLSearchParams(location.search).get('function'));
-      const mathjsTypedFn = 'function theTypedFn(arg0, arg1) {\n      if (arguments.length === len0 && test00(arg0) && test01(arg1)) {\n        return fn0.apply(this, arguments);\n      }\n      if (arguments.length === len1 && test10(arg0) && test11(arg1)) {\n        return fn1.apply(this, arguments);\n      }\n      if (arguments.length === len2 && test20(arg0) && test21(arg1)) {\n        return fn2.apply(this, arguments);\n      }\n      if (arguments.length === len3 && test30(arg0) && test31(arg1)) {\n        return fn3.apply(this, arguments);\n      }\n      if (arguments.length === len4 && test40(arg0) && test41(arg1)) {\n        return fn4.apply(this, arguments);\n      }\n      if (arguments.length === len5 && test50(arg0) && test51(arg1)) {\n        return fn5.apply(this, arguments);\n      }\n      return generic.apply(this, arguments);\n    }';
+      text = await c.decompressText(new URLSearchParams(location.search).get('function'));
+      const mathjsTypedFn = 'function R(h,w){return arguments.length===Xe&&z(h)&&Ne(w)?He.apply(this,arguments):arguments.length===Ze&&O(h)&&Ye(w)?Je.apply(this,arguments):arguments.length===$e&&_(h)&&qe(w)?Ke.apply(this,arguments):arguments.length===et&&Fe(h)&&ze(w)?Qe.apply(this,arguments):arguments.length===tt&&Le(h)&&Be(w)?Ve.apply(this,arguments):arguments.length===nt&&Ue(h)&&Ge(w)?We.apply(this,arguments):at.apply(this,arguments)}';
       if (!text) mainElement.innerHTML = format('// No function provided.');
       else mainElement.innerHTML = format(text === mathjsTypedFn ? ('// mathjs native code:\n' + mathjsTypedFn) : text);
     }
