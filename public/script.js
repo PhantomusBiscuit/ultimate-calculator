@@ -5,13 +5,13 @@
 import {
   CalcDisplay, ButtonDisplay, colors, N, codeStyle,
   $, $$, $n, $body, $main, parser, m, o, lastCursorNode,
-  getSettings, storage, getHelpMenuItems, Toast
+  getSettings, storage, getHelpMenuItems, Toast, SettingsEvent
 } from './libs/module.js';
 let settings = getSettings();
 // #region - This part is only present in development
 Object.entries({
   $, $$, $n, $body, $main, parser, m, o, getSettings,
-  storage, storage, getHelpMenuItems, Toast
+  storage, storage, getHelpMenuItems, Toast, SettingsEvent
 }).forEach(item => window[item[0]] = item[1]);
 // #endregion
 
@@ -540,7 +540,7 @@ async function main() {
   });
   calcDisplay.screen('calculator').append($n('calc-input'), $n('calc-res'));
   let /** @type {HTMLElement} */ calcInput = calcDisplay.screen('calculator').$('calc-input');
-  let /** @type {ChildNode} */ textNode = calcInput.firstChild;
+  let /** @type {ChildNode | Text} */ textNode = calcInput.firstChild;
   let lastHighlightText = '';
   calcInput.setAttribute('contenteditable', 'plaintext-only');
   calcInput.setAttribute('spellcheck', 'false');
@@ -557,7 +557,7 @@ async function main() {
 
     // Get the text node (assumes single text node)
     if (!textNode || textNode.nodeType !== Node.TEXT_NODE) return;
-    const text = textNode.textContent;
+    const text = textNode.wholeText;
     if (text === lastHighlightText) return;
     lastHighlightText = text;
 
@@ -876,7 +876,7 @@ function updateScopeMenu() {
       parser.remove(scopeMenu.$('[data-selected]').name);
     } catch (e) {
       if (e instanceof TypeError)
-        new Toast('No entry is selected')
+        new Toast('No entry is selected', 'error', './assets/icons/error.svg');
     }
   };
 
@@ -1002,27 +1002,127 @@ historyMenu.id = 'history-menu';
 historyMenu.innerHTML =
   '<div class="text">'+
     '<div class="items"></div>'+
-    '<input class="input-field" type="text" id="history-input" placeholder="Type a variable name (ex: mem)" spellcheck="false">'+
+    '<input class="input-field" type="text" id="history-input" placeholder="Type index/input/result in ASCII format (ex: 3+5)" spellcheck="false">'+
     '<button class="btn-neutral remove"><i class="mdi mdi-trash-can-outline"></i></button>' +
     '<button class="btn-neutral close"><i class="mdi mdi-close"></i></button>' +
-  '</div>'
-;
+  '</div>';
 $body.append(historyMenu);
+async function updateHistoryMenu() {
+  historyMenu.$('.close').onclick = () => historyMenu.close();
+  historyMenu.$('.remove').onclick = () => {
+    try {
+      console.warn('Not implemented');
+    } catch (e) {
+      if (e instanceof TypeError)
+        new Toast('No entry is selected', 'error', './assets/icons/error.svg');
+    }
+  };
+
+  let entries = historyMenu.$('.items');
+  entries.innerHTML = '';
+  ((await storage.get('history')) ?? []).forEach((item, index) => {
+    let parsedOutput = item.output && JSON.parse(JSON.stringify(item.output), math.reviver);
+    let div = Object.assign($n('div'), {
+      className: 'entry',
+      innerHTML: `<span class="key">${item.input.toSafeHTML()}</span><span class="value">${m.format(parsedOutput)}</span>`,
+    });
+    div.setAttribute('data-input', item.input);
+    div.setAttribute('data-output', String(parsedOutput));
+    div.setAttribute('name', index);
+    entries.append(div);
+  });
+  historyMenu.$('.input-field').oninput = (/** @type {InputEvent} */ f) => {
+    const /** @type {HTMLInputElement} */ input = f.target;
+    const search = input.name.toLowerCase().trim();
+    if (!entries) return;
+
+    CSS.highlights.delete('history-entry-match');
+
+    let options = [...entries.$$('.entry')];
+    const ranges = [];
+    let firstVisible = null;
+
+    if (!search) {
+      options.forEach(opt => {
+        opt.hidden = false;
+        opt.removeAttribute('data-selected');
+      });
+      return;
+    }
+
+    options = options.sort((a, b) => (a.getAttribute('name') ?? '').length - (b.getAttribute('name') ?? '').length);
+    options.forEach(opt => {
+      const text = opt.textContent.toLowerCase();
+      const index = text.indexOf(search);
+
+      if (index === -1) { opt.hidden = true; return; }
+      opt.hidden = false;
+      opt.removeAttribute('data-selected');
+      if (!firstVisible) firstVisible = opt;
+      const textNode = opt.firstChild;
+      if (textNode && textNode.nodeType === Node.TEXT_NODE) {
+        const range = new Range();
+        range.setStart(textNode, index);
+        range.setEnd(textNode, index + search.length);
+        ranges.push(range);
+      }
+    });
+
+    if (ranges.length > 0)
+      CSS.highlights.set('history-entry-match', new Highlight(...ranges));
+    if (firstVisible) firstVisible.setAttribute('data-selected', '');
+  };
+  historyMenu.$('.input-field').onkeydown = (/** @type {KeyboardEvent} */ e) => {
+    function hide() {
+      if ($body.contains(historyMenu)) {
+        requestAnimationFrame(() => {
+          historyMenu?.close();
+          historyMenu?.blur();
+        });
+      }
+    }
+    const input = e.target;
+    const autocomplete = input.parentElement.querySelector('.items');
+    const options = [...autocomplete.querySelectorAll('.scope-item:not([hidden])')];
+    const current = options.findIndex(opt => opt.hasAttribute('data-selected'));
+    options[current]?.scrollIntoView({ block: 'nearest' });
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = options[Math.min(current + 1, options.length - 1)];
+      options.forEach(o => o.removeAttribute('data-selected'));
+      next?.setAttribute('data-selected', '');
+      next?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      const prev = options[Math.max(current - 1, 0)];
+      options.forEach(o => o.removeAttribute('data-selected'));
+      prev?.setAttribute('data-selected', '');
+      prev?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && !e.ctrlKey && !e.shiftKey) {
+      if (options[current] === undefined) return;
+      e.preventDefault();
+      hide();
+      buttonCallback(options[current]?.getAttribute('name'));
+    } else if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey) {
+      if (options[current] === undefined) return;
+      e.preventDefault();
+      buttonCallback(options[current]?.getAttribute('name'));
+    } else if (e.key === 'Enter' && !e.shiftKey && e.ctrlKey) {
+      if (options[current] === undefined) return;
+      e.preventDefault();
+      hide();
+      buttonCallback(
+        math.format(parser.get(options[current]?.getAttribute('name')))
+      );
+    }
+  };
+}
+updateHistoryMenu();
+window.updateHistoryMenu = updateHistoryMenu;
 // #endregion
 
 window.addEventListener('focus', () => $('calc-input').focus());
-const shortcuts = Object.fromEntries([
-  ['Ctrl+Shift+S', 'Toggle shift key'],
-  ['Ctrl+Shift+A', 'Toggle alpha key'],
-  ['Ctrl+Alt+C', 'Show constants menu'],
-  ['Ctrl+Alt+S', 'Show scope menu'],
-  ['Ctrl+Alt+B', 'Toggle output notation'],
-  ['Ctrl+Shift+I', 'Focus input'],
-  ['Alt+0', 'Show global menu'],
-  ['Esc', 'Hide menus'],
-  ['Ctrl+Space', 'Toggle minimal mode'],
-]);
-Object.defineProperty(shortcuts, Symbol.toStringTag, { value: 'Shortcuts', enumerable: false });
 document.addEventListener('keydown', async (e) => {
   let keybind = [e.ctrlKey ? 'Ctrl' : '', e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', e.code].filter(Boolean).join('+');
 
@@ -1034,16 +1134,16 @@ document.addEventListener('keydown', async (e) => {
   }
   switch (keybind) {
     case 'Ctrl+Shift+KeyS':
-      e.preventDefault(); calcDisplay.shift();
+      e.preventDefault(); calcDisplay.shift(); calcDisplay.alpha(false);
       break;
     case 'Ctrl+Shift+KeyA':
-      e.preventDefault(); calcDisplay.alpha();
+      e.preventDefault(); calcDisplay.alpha(); calcDisplay.shift(false);
       break;
     case 'Ctrl+Shift+KeyC':
       e.preventDefault(); constantsMenu.showModal();
       constantsMenu.$('.input-field').focus();
       break;
-    case 'Ctrl+Shift+KeyS':
+    case 'Ctrl+Shift+KeyQ':
       e.preventDefault(); scopeMenu.showModal();
       scopeMenu.$('.input-field').focus();
       break;
@@ -1062,7 +1162,7 @@ document.addEventListener('keydown', async (e) => {
       uc.showContextMenu(rect.left, rect.bottom + 8);
       break;
     case 'Escape':
-      e.preventDefault(); constantsMenu.close(); scopeMenu.close();
+      e.preventDefault(); $$('body > dialog[id$="menu"]').forEach(item => item.close());
       break;
     case 'Ctrl+Space':
       e.preventDefault(); $('html').toggleAttribute('minimal-mode');
@@ -1086,8 +1186,6 @@ document.addEventListener('keydown', async (e) => {
         setTimeout(() => { uc.setMinSize() }, 100);
       }
       break;
-    case 'Shift+F12':
-      e.preventDefault(); console.debug('Coming soon (debug screen)');
     default:
       break;
   }

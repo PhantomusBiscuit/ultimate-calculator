@@ -2,41 +2,41 @@
  * Required Notice: Copyright Ⓒ 2026 PhantomusBiscuit (https://phantomusbiscuit.github.io/ultimate-calculator)
  */
 
-(function () {
+(function() {
   const consoleTypes = ['log', 'info', 'warn', 'error', 'debug'];
-  const stamp = () => (performance.now() / 1000).toFixed(4).padStart(11);
+  const stamp = () => (performance.now() / 1000).toFixed(4).padStart(10);
+  const orig = () => location.pathname.toString().split(/\.|\//).slice(-2, -1)[0].slice(0, 8).padStart(8);
   const stampStyle = type =>
     `border-bottom: 2px solid ${
-      type === 'info'
-        ? '#26d'
-        : type === 'warn'
-          ? '#db1'
-          : type === 'error'
-            ? '#c22'
-            : type === 'debug'
-              ? '#3bd'
-              : '#888'
+      type === 'info' ? '#26d' :
+      type === 'warn' ? '#db1' :
+      type === 'error' ? '#c22' :
+      type === 'debug' ? '#3bd' : '#888'
     };`;
   console.raw = {};
-  Object.defineProperty(console.raw, Symbol.toStringTag, { enumerable: false, value: 'raw console' });
+  Object.defineProperty(console.raw, Symbol.toStringTag, {
+    enumerable: false, value: 'raw console'
+  });
   for (const type of consoleTypes) {
     const original = console[type];
     if (typeof original !== 'function') continue;
     console.raw[type] = console[type];
     console[type] = (...args) => {
+      if (args.length === 0) return;
       const fmt = typeof args[0] === 'string' ? args.shift() : '';
-      return original.apply(console, [`%c${stamp()}%c ${fmt}`, stampStyle(type), '', ...args]);
+      return original.apply(console, [`${orig()} %c${stamp()}%c ${fmt}`, stampStyle(type), '', ...args]);
     };
-  }
+  };
 })();
 
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 const { versions, env, pid, platform } = require('process');
 const { release } = require('os');
-const { readFileSync, readdirSync, existsSync, statSync, statfsSync, Dirent } = require('fs');
+// const { readFileSync, readdirSync, existsSync, statSync, statfsSync, Dirent } = require('fs');
+const { readFileSync } = require('fs');
 const { version } = require('./package.json');
 
-const api = {
+const uc = {
   versions() {
     return { node: versions.node, chrome: versions.chrome, electron: versions.electron, v8: versions.v8, uc: version };
   },
@@ -122,7 +122,7 @@ const api = {
   setMinSize(x, y) {
     ipcRenderer.send('window', 'setMinSize', { x: x || 750, y: y || 600, id: webFrame.frameToken });
   },
-  system: function () {
+  system: function() {
     const sessionType = env?.XDG_SESSION_TYPE;
     const isWayland = sessionType === 'wayland' || !!env?.WAYLAND_DISPLAY;
 
@@ -181,85 +181,59 @@ const api = {
     return ipcRenderer.invoke('update-help', obj);
   },
   exec() {
-    console.warn('Consider %cnot%c using `api.exec` in the renderer process for security reasons.\nThis is only for development purposes.', 'font-weight: bold; font-style: italic;', '');
+    console.warn('Consider %cnot%c using `uc.exec` in the renderer process for security reasons.\nThis is only for development purposes.', 'font-weight: bold; font-style: italic;', '');
     return ipcRenderer.invoke('exec', arguments[0]);
   },
+  env,
   version, id: webFrame.frameToken,
+  updates: {
+    onShowUpdateDialog: (callback) => {
+      ipcRenderer.on('show-update-dialog', (_, data) => {
+        const respond = (result) => {
+          ipcRenderer.send('update-dialog-response', result);
+        };
+        callback(data, respond);
+      });
+    },
+    onDownloadProgress: (callback) => {
+      let cb = (_, data) => {
+        callback(data);
+      };
+      ipcRenderer.on('download-progress', cb);
+      ipcRenderer.once('update-downloaded', () => {
+        ipcRenderer.removeListener('download-progress', cb);
+      })
+    },
+    onDownloadComplete: (callback) => {
+      ipcRenderer.once('update-downloaded', () => {
+        callback();
+      });
+    },
+  },
 
   [Symbol.toStringTag]: 'UltimateCalculatorAPI',
 };
-const symbolType = Object.getOwnPropertySymbols(new Dirent()).find(a => a.description === 'type');
+contextBridge.exposeInMainWorld('uc', uc);
 
-contextBridge.exposeInMainWorld('uc', api);
-contextBridge.exposeInMainWorld('fs', {
-  readFileSync(path, ...args) {
-    return readFileSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
-  },
-  readdirSync(path, ...args) {
-    return readdirSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
-  },
-  existsSync(path, ...args) {
-    return existsSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
-  },
-  statSync(path, ...args) {
-    return statSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
-  },
-  statfsSync(path, ...args) {
-    return statfsSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
-  },
-  getType(input) {
-    if (typeof input === 'string') {
-      try {
-        const stats = statSync(__dirname + '/' + new URL(path, 'example://./').pathname);
-        return stats.isFile()
-          ? 'file'
-          : stats.isDirectory()
-            ? 'dir'
-            : stats.isFIFO()
-              ? 'fifo'
-              : stats.isSocket()
-                ? 'socket'
-                : stats.isCharacterDevice()
-                  ? 'char'
-                  : stats.isBlockDevice()
-                    ? 'block'
-                    : stats.isSymbolicLink()
-                      ? 'symlink'
-                      : 'unknown';
-      } catch (err) {
-        if (err.code === 'ENOENT') return 'not_found';
-        throw err;
-      }
-    }
-    if (input && typeof input === 'object') {
-      const typeSymbol = symbolType;
-
-      if (!typeSymbol) return 'unknown';
-      const typeValue = input[typeSymbol];
-      switch (typeValue) {
-        case 1:
-          return 'file';
-        case 2:
-          return 'dir';
-        case 3:
-          return 'fifo';
-        case 4:
-          return 'socket';
-        case 5:
-          return 'char';
-        case 6:
-          return 'block';
-        case 7:
-          return 'symlink';
-        default:
-          return 'unknown';
-      }
-    }
-
-    return 'unknown';
-  },
-  symbolType
-});
+// const symbolType = Object.getOwnPropertySymbols(new Dirent()).find(a => a.description === 'type');
+// contextBridge.exposeInMainWorld('fs', {
+//   readFileSync(path, ...args) {
+//     return readFileSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
+//   },
+//   readdirSync(path, ...args) {
+//     return readdirSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
+//   },
+//   existsSync(path, ...args) {
+//     return existsSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
+//   },
+//   statSync(path, ...args) {
+//     return statSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
+//   },
+//   statfsSync(path, ...args) {
+//     return statfsSync(__dirname + '/' + new URL(path, 'example://./').pathname, ...args);
+//   },
+//   symbolType
+// });
 
 window.addEventListener('DOMContentLoaded', () => {
   let $ = document.querySelector.bind(document);
@@ -270,32 +244,33 @@ window.addEventListener('DOMContentLoaded', () => {
     return el.firstChild;
   };
   if (!$('[class^=\'global-actions\']')) {
+    $('html').innerHTML = '<!DOCTYPE html>\n<!--\n  Required Notice: Copyright Ⓒ 2026 PhantomusBiscuit (https://phantomusbiscuit.github.io/ultimate-calculator)\n  --><html><head></head><body></body></html>';
     $('body').innerHTML = `<iframe sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals"></iframe>`;
     $('iframe').src = location.href;
     $('iframe').style = 'width:100%;height:100%;border:none';
-    $('head').append(parse('<link rel="stylesheet" href="//public/assets/style.css">'));
+    $('head').append(parse('<link rel="stylesheet" href="uc://public/assets/style.css">'));
     $('body').prepend(parse(`<header class="global-actions"></header>`));
 
     $('body').dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     $('body').style.setProperty('--accent', 210);
     $('body').style.gridTemplateRows = 'unset !important';
 
-    $('.global-actions').innerHTML = `<button class="btn-transparent close" title="Close" onclick="api.close()" part="close btn"><i class="mdi-window-close"></i></button><button class="btn-transparent maximize" title="Maximize" onclick="api.toggleMaximize()" part="maximize btn"><i class="mdi-window-maximize"></i></button><button class="btn-transparent minimize" title="Minimize" onclick="api.minimize()" part="minimize btn"><i class="mdi-minus"></i></button><i style="width: 8px;"></i><button class="btn-transparent keep-above" title="Keep this window above others" data-on="false" part="keep-above btn"><i class="mdi-chevron-up"></i></button><span class="title" part="title"><code style="overflow:hidden;text-overflow:ellipsis;width:100%">${[...location.href].map(a => '&#x' + a.codePointAt().toString(16) + ';').join('')}</code></span><img id="app-favicon" src="uc://local/favicon.svg" alt="UC" part="favicon">`;
+    $('.global-actions').innerHTML = `<span class="title" part="title"><code style="overflow:hidden;text-overflow:ellipsis;width:100%">${[...location.href].map(a => '&#x' + a.codePointAt().toString(16) + ';').join('')}</code></span><img id="app-favicon" src="uc://local/favicon.svg" alt="UC" part="favicon">`;
     $('body').style.padding = 'calc(env(titlebar-area-height, var(--global-actions-height)) + 4px) 4px 4px 4px !important';
 
     // const maximizeBtn = shadowRoot.querySelector('.maximize [class^=mdi]');
     // const alwaysOnTopBtn = shadowRoot.querySelector('.keep-above');
 
-    // shadowRoot.querySelector('.keep-above').onclick = () => api?.toggleKeepOnTop?.();
-    // api?.onWindowState?.(state => {
+    // shadowRoot.querySelector('.keep-above').onclick = () => uc?.toggleKeepOnTop?.();
+    // uc?.onWindowState?.(state => {
     //   alwaysOnTopBtn.setAttribute('data-on', `${state?.isAlwaysOnTop ?? false}`);
     //   maximizeBtn.className = state?.isMaximized ? 'mdi-window-restore' : 'mdi-window-maximize';
     //   maximizeBtn.setAttribute('data-on', state.isFullScreen);
     // });
-    // api?.isAlwaysOnTop?.()?.then(state => {
+    // uc?.isAlwaysOnTop?.()?.then(state => {
     //   alwaysOnTopBtn.setAttribute('data-on', `${state ?? false}`);
     // });
-    // api?.isMaximized?.()?.then(state => {
+    // uc?.isMaximized?.()?.then(state => {
     //   maximizeBtn.className = state ? 'mdi-window-restore' : 'mdi-window-maximize';
     // });
   }
@@ -305,12 +280,12 @@ let prevZoomLevel = webFrame.getZoomLevel();
 window.addEventListener('resize', () => {
   const newZoomLevel = webFrame.getZoomLevel();
   if (newZoomLevel !== prevZoomLevel) {
-    api.changeOverlayColor(null, null, (32 * outerWidth) / innerWidth);
+    uc.changeOverlayColor(null, null, (32 * outerWidth) / innerWidth);
     prevZoomLevel = newZoomLevel;
   }
 });
 window.addEventListener('DOMContentLoaded', () => {
   requestAnimationFrame(() => {
-    api.changeOverlayColor(null, null, (32 * outerWidth) / innerWidth);
+    uc.changeOverlayColor(null, null, (32 * outerWidth) / innerWidth);
   });
 });

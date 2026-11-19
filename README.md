@@ -135,7 +135,7 @@ All app windows load through a custom privileged protocol instead of `file://`. 
 | `uc://public/index.html` | `public/index.html` |
 | `uc://public/settings.html` | `public/settings.html` |
 | `uc://local/preload.js` | `preload.js` (project root) |
-| `uc://libs/mathjs.js` | `public/libs/mathjs.js` |
+| `uc://libs/math+esm.js` | `public/libs/math+esm.js` |
 
 The main window opens `uc://public/index.html` by default. Unknown hosts return a 404.
 
@@ -151,10 +151,10 @@ On macOS, use <kbd>Cmd</kbd> where <kbd>Ctrl</kbd> is listed.
 | <kbd>Shift</kbd>+<kbd>Enter</kbd> | Insert a new line. |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Toggle the SHIFT key. |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> | Toggle the ALPHA key. |
-| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> | Open the constants/function menu. |
-| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> | Open the variables/scope menu. |
-| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>B</kbd> | Cycle the result notation. |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | Focus the input. |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> | Open the constants/function menu. |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> | Open the variables/scope menu. |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> | Cycle the result notation. |
+| <kbd>Ctrl</kbd>+<kbd>I</kbd> | Focus the input. |
 | <kbd>Ctrl</kbd>+<kbd>Space</kbd> | Toggle minimal mode. |
 | <kbd>Alt</kbd>+<kbd>0</kbd> | Open the application menu. |
 | <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>4</kbd> | Open a specific application menu. |
@@ -168,36 +168,41 @@ On macOS, use <kbd>Cmd</kbd> where <kbd>Ctrl</kbd> is listed.
 | --- | --- |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Open Preferences. |
 | <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>0</kbd> | Zoom in / out / reset. |
-| <kbd>Ctrl</kbd>+<kbd>R</kbd> | Reload. |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> | Force reload. |
-| <kbd>F12</kbd> | Toggle DevTools. |
-| <kbd>Ctrl</kbd>+<kbd>Q</kbd> | Quit. |
+| <kbd>Ctrl</kbd>+<kbd>R</kbd><span style="color:red">&nbsp;*</span> | Reload. |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd><span style="color:red">&nbsp;*</span> | Force reload. |
+| <kbd>F12</kbd><span style="color:red">&nbsp;*</span> | Toggle DevTools. |
+| <kbd>Ctrl</kbd>+<kbd>Q</kbd><span style="color:red">&nbsp;*</span> | Quit. |
+
+<span style="color:red">*</span>: These shortcuts are available only for the packaged version, not the browser version.
 
 ## Project structure
 
 ```text
 .
-├── main.js                    Electron main process: windows, menus, IPC, protocol, CLI flags
-├── preload.js                 contextBridge API (`uc`, `fs`) and console wrapper
+├── main.js                          Electron main process: windows, menus, IPC, protocol, CLI flags
+├── preload.js                       contextBridge API (`uc`, `fs`) and console wrapper
 ├── public/
-│   ├── index.html             Main calculator window
-│   ├── script.js              Calculator buttons, menus, input handling, shortcuts
-│   ├── settings.html          Preferences window
-│   ├── help.html              mathjs function help window
-│   ├── function-preview.html  Function source preview window
-│   ├── manual.html            Manual window (placeholder)
-│   ├── show-array.html        Expanded array result window
-│   ├── assets/                Styles, themes, icons, manual data, hero image
-│   ├── fonts/                 Noto Sans and Material Design Icons fonts
+│   ├── index.html                   Main calculator window
+│   ├── script.js                    Calculator buttons, menus, input handling, shortcuts
+│   ├── settings.html                Preferences window
+│   ├── help.html                    mathjs function help window
+│   ├── function-preview.html        Function source preview window
+│   ├── manual.html                  Manual window (placeholder)
+│   ├── show-array.html              Expanded array result window
+│   ├── assets/                      Styles, themes, icons, manual data, hero image
+│   ├── fonts/                       Noto Sans and Material Design Icons fonts
 │   └── libs/
-│       ├── module.js          Core UI helpers, Settings, CalcDisplay, formatting
-│       ├── math-import.js     mathjs bootstrap (`window.mathjs`, `window.math`)
-│       ├── mathjs.js          Bundled mathjs build
-│       ├── highlight.js       Syntax highlighter
-│       └── nerdamer/          Bundled nerdamer files
-├── start                      POSIX launcher (`npm start` passthrough)
-├── jsconfig.json              Editor configuration for cross-file globals and mathjs types
-├── package.json               Scripts, dependencies, electron-builder config
+│       ├── module.js                Core UI helpers, Settings, CalcDisplay, formatting
+│       ├── math-import.js           mathjs bootstrap (`window.math`)
+│       ├── math+esm.js              Bundled mathjs build
+│       ├── highlight.js             Syntax highlighter
+│       ├── katex+esm.js             KaTeX library
+│       ├── showdown+esm.js          Markdown to HTML converter
+│       ├── simply-beautiful+esm.js  Code formatter
+│       └── nerdamer/                Bundled nerdamer files
+├── start                            POSIX launcher (`npm start` passthrough)
+├── jsconfig.json                    Editor configuration for cross-file globals and mathjs types
+├── package.json                     Scripts, dependencies, electron-builder config
 └── package-lock.json
 ```
 
@@ -218,9 +223,8 @@ On macOS, use <kbd>Cmd</kbd> where <kbd>Ctrl</kbd> is listed.
 
 ## Notes
 
-- The **Manual** window is currently a placeholder; mathjs documentation is available from the **Help** menu and the **All** menu.
+- The **Manual** window is currently a placeholder; mathjs documentation is available from the **Help** menu.
 - History is recorded and `ans` is updated after each evaluation, but there is no full history browser yet.
-- The version shown in the **About** menu is hard-coded and may lag behind `package.json`.
 
 ## License
 

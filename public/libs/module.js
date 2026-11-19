@@ -22,6 +22,7 @@
     if (typeof original !== 'function') continue;
     console.raw[type] = console[type];
     console[type] = (...args) => {
+      if (args.length === 0) return;
       const fmt = typeof args[0] === 'string' ? args.shift() : '';
       return original.apply(console, [`${orig()} %c${stamp()}%c ${fmt}`, stampStyle(type), '', ...args]);
     };
@@ -30,10 +31,13 @@
 
 if (parent !== window) {
   document.body.querySelectorAll(':not(.global-actions)').forEach(item => item.remove());
-  const el = document.createElement('.loading');
-  el.innerHTML = '<i class="mdi mdi-alert-circle"></i> This app cannot be run in a frame.';
+  const el = document.createElement('div');
+  el.className = 'loading error';
+  el.innerHTML = '<i class="mdi mdi-alert-circle"></i> This app cannot be run in a frame.<br><div align="center"><button class="btn-neutral" onclick="close()">Close</button></div>';
   document.body.append(el);
-  throw new (class IFrameError extends Error{})('This app cannot be run in a frame.');
+  let error = new (class IFrameError extends Error{})('This app cannot be run in a frame.');
+  // console.error(error);
+  throw error;
 }
 const codeStyle = 'background-color: canvas; padding: 1.5px 6px; border-radius: 4px';
 const observer = new PerformanceObserver((list) => {
@@ -98,26 +102,36 @@ observer.observe({ type: 'navigation', buffered: true });
 try {
   math.import({
     // logn(a, b) { return math.divide(math.log10(a), math.log10(b)) },
-    ln(a) { return math.log(a, math.e) },
-    Sigma(x, start, end) {
-      let t = o.findByType(x, math.SymbolNode);
-      x = x.toString();
-      let a = math.parse('0').value;
-      for (let i = start; i < end; i++) {
-        a = math.add(a, math.evaluate(x, { [t]: math.parse(i.toString()).value }).toString());
-      };
-      return a
-    },
+    ln: math.typed({
+      any: math.log
+    }),
+    // TODO
+    Sigma: math.typed({
+      'any,any,any': (x, start, end) => {
+        let t = o.findByType(x, math.SymbolNode);
+        x = x.toString();
+        let a = math.parse('0').value;
+        for (let i = start; i < end; i++) {
+          a = math.add(a, math.evaluate(x, { [t]: math.parse(i.toString()).value }).toString());
+        };
+        return a
+      }
+    }),
     get Sum() { return this.Sigma },
-    trunc(n) { return math.chain(n).abs().floor().multiply(math.sign(n)).done() },
-    timestamp() {
-      let date = new Date;
-      return date;
-    },
-    timetodate(time) {
-      return new Date(time ?? 0);
-    },
-    nounit(unit) { return unit.toNumeric() },
+    trunc: math.typed({
+      'any': n => math.chain(n).abs().floor().multiply(math.sign(n)).done()
+    }),
+    timestamp: math.typed({
+      '': () => new Date
+    }),
+    timetodate: math.typed({
+      number: n => new Date(n),
+      BigNumber: n => new Date(n - 0),
+      bigint: n => new Date(Number(n)),
+    }),
+    nounit: math.typed({
+      Unit: x => x.toNumeric()
+    }),
     // nerdamer,
     cis(theta = 0) { return math.evaluate('cos(θ) + i * sin(θ)', { θ: theta }); },
     fourthRoot(n) { return math.nthRoot(n, 4); },
@@ -332,6 +346,7 @@ try {
         __proto__: {
           [Symbol.toStringTag]: 'LegacyElectronAPI'
         },
+        env: {}
       };
     }
   });
@@ -599,7 +614,7 @@ var colors = Object.create(null, {
   purple: { value: 'var(--color-purple)' },
   pink: { value: 'var(--color-pink)' },
 });
-class Settings {
+class Settings extends EventTarget {
   /** @type {string} */ fontFamily = 'system-ui';
   /** @type {string} */ fontFamilyMonospace = 'monospace';
   /** @type {number} */ accentColor = 190;
@@ -837,57 +852,22 @@ class Settings {
       values: [{ label: 'Max entries', type: 'number', min: 100, max: 1000, default: 100, id: 'history.maxEntries' }],
     },
   };
-  /** @type {Map<string, Set<CallableFunction>>} */
-  _listeners = new Map();
   constructor() {
+    super();
     Object.defineProperties(this, {
-      _listeners: { enumerable: false, writable: false, configurable: false },
       html: { enumerable: false, writable: false },
     });
   }
 
   /**
-   * Add a listener for a specific key (or '*' for any)
-   * @param {string} key - Setting key (e.g., 'theme', 'math.quoteNotation', '*')
-   * @param {Function} callback - Called with ({ key, value, oldValue })
-   */
-  addEventListener(key, callback) {
-    if (!this._listeners.has(key)) {
-      this._listeners.set(key, new Set());
-    }
-    this._listeners.get(key).add(callback);
-  }
-  /**
-   * Remove a listener
-   * @param {string} key
-   * @param {CallableFunction} callback
-   */
-  removeEventListener(key, callback) {
-    this._listeners.get(key)?.delete(callback);
-  }
-  /**
-   * Emit a change event
-   */
-  async #emit(key, value, oldValue) {
-    const detail = { key, value, oldValue };
-
-    // Fire key-specific listeners
-    await [...(this._listeners.get(key) ?? [])]?.forEachAsync(async cb => {
-      await cb(detail);
-    });
-
-    // Fire wildcard listeners
-    await [...(this._listeners.get('*') ?? [])]?.forEachAsync(async cb => {
-      await cb(detail);
-    });
-  }
-  /**
    * Set a value and emit the event
    */
   set(key, value) {
     const oldValue = this.get(key);
-    this.#setByPath(key, value);
-    this.#emit(key, value, oldValue);
+    const newValue = this.#setByPath(key, value);
+    this.dispatchEvent(new SettingsEvent('change', {
+      detail: o.createObject('SettingsEventDetail', { key, oldValue, newValue })
+    }));
   }
   /**
    * Get a value by path
@@ -900,17 +880,37 @@ class Settings {
     const last = parts.pop();
     const target = parts.reduce((obj, k) => obj[k], this);
     target[last] = value;
+    return value;
   }
 
-  refresh() {
+  async refresh() {
     let channel = new BroadcastChannel('ultimate-calculator:settings');
-    channel.postMessage({ type: 'ultimate-calculator-settings-changed', changed: true });
+    channel.postMessage({ type: 'ultimate-calculator-settings-changed', changed: true, settings: this.toJSON() });
   }
 
+  toJSON() { return {...this}; }
   static fromJSON(json) {
     delete json?.html;
     delete json?._listeners;
     return Object.assign(new this(), json);
+  }
+}
+class SettingsEvent extends CustomEvent {
+  /**
+   * @param {string} type
+   * @param {CustomEventInit<{ key: string; oldValue: any; newValue: any; }>} eventInitDict
+   */
+  constructor(type, eventInitDict) {
+    if (!eventInitDict.detail || typeof eventInitDict.detail !== 'object')
+      throw new TypeError("Failed to construct 'SettingsEvent': eventInitDict.detail must be an object.");
+
+    if (typeof eventInitDict.detail.key !== 'string' || eventInitDict.detail.key.length === 0)
+      throw new TypeError("Failed to construct 'SettingsEvent': 'key' must be a non-empty string.");
+
+    if (!Object.hasOwn(eventInitDict.detail, 'oldValue') || !Object.hasOwn(eventInitDict.detail, 'newValue'))
+      throw new TypeError("Failed to construct 'SettingsEvent': 'oldValue' and 'newValue' are required.");
+
+    super(type, eventInitDict);
   }
 }
 /** @type {Settings} */
@@ -953,8 +953,8 @@ message.addEventListener('message', (/** @type {MessageEvent} */ mes) => {
   ) {
     storage.get('settings').then(data => {
       settings = Settings.fromJSON(mes.data.settings);
-      settings.addEventListener('*', async () => {
-        message.postMessage({ type: 'ultimate-calculator-settings-changed', changed: true, settings: JSON.parse(JSON.stringify(settings)) });
+      settings.addEventListener('change', async (e) => {
+        message.postMessage({ type: 'ultimate-calculator-settings-changed', changed: true, settings: settings.toJSON() });
         setSettings();
         await storage.set('settings', settings);
         console.debug('Saved settings');
@@ -971,8 +971,8 @@ storage.get('settings').then(value => {
   settings = Settings.fromJSON(value);
   setSettings();
   console.debug('Loaded settings');
-  settings.addEventListener('*', async () => {
-    message.postMessage({ type: 'ultimate-calculator-settings-changed', changed: true, settings: JSON.parse(JSON.stringify(settings)) });
+  settings.addEventListener('change', async () => {
+    message.postMessage({ type: 'ultimate-calculator-settings-changed', changed: true, settings: settings.toJSON() });
     setSettings();
     await storage.set('settings', settings);
     console.debug('Saved settings');
@@ -1060,10 +1060,11 @@ var o = {
     return [...crypto.getRandomValues(new Uint8Array(12))].map(a => a.toString(16).padStart(2, 0)).with(0, 'id-').join('');
   },
   /**
+   * @template D @template T
    *
-   * @param {string} name
-   * @param {any} value
-   * @returns {object}
+   * @param {T} name
+   * @param {D} value
+   * @returns {D & { [Symbol.toStringTag]: T }}
    */
   createObject(name = 'Object', value) {
     const proto = {};
@@ -1497,7 +1498,11 @@ var o = {
       for (const [key, val] of Object.entries(obj)) {
         const result = o.findByType(val, Ctor, path ? [path, key].flat(2) : key, seen, false);
         if (result !== undefined) {
-          return eval(`window.object${result.map(a => `?.[${JSON.stringify(a)}]`).join('')}`);
+          let r = window.object;
+          result.forEach(item => {
+            r = r[item];
+          });
+          return r;
         }
       }
     }
@@ -1854,7 +1859,17 @@ var m = {
      */
     function checkArrayNode(arg) {
       if (arg.items.toString().length > 100)
-        return `<calc-op>[</calc-op><span underline onclick="uc.openNewWindow('uc://public/show-array.html?array=${arg.toString()}')">…</span>${arg.items.length}<calc-op>]</calc-op>`;
+        return `<calc-op>[</calc-op><span underline oncontextmenu=${`
+          o.contextMenu(event.target, [
+            {
+              label: 'Show expanded array node',
+              click: async () => {
+                let res = await storage.compressor.compressText(${JSON.stringify(JSON.stringify(arg))});
+                uc.openNewWindow('./show-array.html?array=' + encodeURIComponent(res));
+              }
+            }
+          ]);
+        `.toSafeHTML()}>…</span>${arg.items.length}<calc-op>]</calc-op>`;
       return `<calc-op>[</calc-op>${arg.items.map(subarg => check(subarg)).join('<calc-sep>,</calc-sep>')}<calc-op>]</calc-op>`;
     }
     /**
@@ -1863,11 +1878,17 @@ var m = {
      */
     function checkArray(arg) {
       if (arg.join(', ').length + 2 > 100)
-        return `<calc-op>[</calc-op><span underline onclick="uc.openNewWindow('${
-          location.protocol === 'uc:' ? 'uc://public/' : './'
-        }show-array.html?array=${encodeURIComponent(
-          btoa(`[${arg.join(', ')}]`)
-        )}')">…</span>${arg.length}<calc-op>]</calc-op>`;
+        return `<calc-op>[</calc-op><span underline oncontextmenu=${`
+          o.contextMenu(event.target, [
+            {
+              label: 'Show expanded array',
+              click: async () => {
+                let res = await storage.compressor.compressText(${JSON.stringify(JSON.stringify(arg))});
+                uc.openNewWindow('./show-array.html?array=' + encodeURIComponent(res));
+              }
+            }
+          ]);
+        `.toSafeHTML()}>…</span>${arg.length}<calc-op>]</calc-op>`;
       return `<calc-op>[</calc-op>${arg.map(subarg => check(subarg)).join('<calc-sep>,</calc-sep>')}<calc-op>]</calc-op>`;
     }
     /**
@@ -1885,11 +1906,17 @@ var m = {
      */
     function checkMatrix(arg) {
       if (arg.toString().length > 100)
-        return `<calc-op>[</calc-op><span underline onclick="uc.openNewWindow('${
-          location.protocol === 'uc:' ? 'uc://public/' : './'
-        }show-array.html?array=${encodeURIComponent(
-          btoa(arg.toString())
-        )}')">…</span>${arg.size()[0]}<calc-op>]</calc-op>`;
+        return `<calc-op>[</calc-op><span underline oncontextmenu=${`
+          o.contextMenu(event.target, [
+            {
+              label: 'Show expanded matrix',
+              click: async () => {
+                let res = await storage.compressor.compressText(${JSON.stringify(JSON.stringify(arg))});
+                uc.openNewWindow('./show-array.html?array=' + encodeURIComponent(res));
+              }
+            }
+          ]);
+        `.toSafeHTML()}>…</span>${arg.size().join('×')}<calc-op>]</calc-op>`;
       return `<calc-op>[</calc-op>${arg
         .toArray()
         .map(subarg => check(subarg))
@@ -2459,7 +2486,7 @@ Object.defineProperties(Object.prototype, {
     enumerable: false,
     configurable: false,
     writable: false,
-    value: function () {
+    value: function() {
       // return Object.assign($n('_'), { textContent: this }).innerHTML.replace(/"/g, '&quot;');
       return [...String(this)].map(a => '&#' + a.codePointAt() + ';').join('');
     },
@@ -2806,7 +2833,6 @@ class CalcDisplay {
     return this.screens.find(item => item.getAttribute('screen') === screen);
   }
 
-  /** @private @type {{ shift: boolean; alpha: boolean }} */
   modifierKeyStates = o.createObject('CalcDisplayModifierKeys', { shift: false, alpha: false });
   /** @type {{ number: 'number' | 'fraction'; notation: null | 'auto' | 'fixed' | 'exponential' | 'engineering' | 'bin' | 'oct' | 'hex'; precision: number }} */
   resultSettings = o.createObject('CalcResSettings', { number: 'number', notation: null, precision: 64 });
@@ -3503,6 +3529,66 @@ try {
   );
 } catch { console.warn('%cmathjs%c is probably not imported', codeStyle, ''); }
 
+// TODO
+try {
+  let dialog = $n('dialog');
+  uc.updates.onShowUpdateDialog((data, respond) => {
+    dialog.id = 'update-menu';
+    dialog.innerHTML =
+      '<span class="header">Update available</span>'+
+      `<span class="text">Version ${String(data.version).toSafeHTML()} is available to download.</span>`+
+      '<span class="buttons">'+
+        '<button class="btn-normal restart"><i class="mdi mdi-download"></i> Update</button>'+
+        '<button class="btn-neutral cancel" command="close" commandfor="update-menu"><i class="mdi mdi-close"></i> Cancel</button>'+
+      '</span>';
+    $body.append(dialog);
+    dialog.$('.restart').addEventListener('click', () => {
+      respond('update');
+      dialog.$('.text').textContent = 'Updating\u2026. The app is restarting after the download.';
+      dialog.$('.buttons').remove();
+      dialog.append(
+        Object.assign($n('div'), {
+          className: 'input',
+          innerHTML:
+            '<label class="percentage" for="update-progress">0%</label>'+
+            '<div class="progress" id="update-progress" style="--value: 0"><span class="value">0%</span></progress>'+
+            '<span class="bytes-per-second">&ndash; B/s</span>',
+        })
+      );
+    });
+    dialog.$('.cancel').addEventListener('click', () => {
+      respond('later');
+      dialog.remove();
+    });
+
+    dialog.showModal();
+  });
+  /**
+   * @typedef {({
+   *  total: number;
+   *  delta?: number;
+   *  transferred: number;
+   *  percent: number;
+   *  bytesPerSecond: number;
+   * })} Progress
+   */
+  uc.updates.onDownloadProgress((/** @type {Progress} */ data) => {
+    let input = dialog.$('.input');
+    [input.$('.percentage'), input.$('.value')].forEach(el => el.textContent = data.percent.toFixed(1).concat('%'));
+    input.$('.bytes-per-second').textContent = o.formatUnit(data.bytesPerSecond, 'B/s');
+    input.$('.progress').style.setProperty('--value', data.percent / 100);
+  });
+  uc.updates.onDownloadComplete(() => {
+    dialog.innerHTML =
+      '<span class="header">Update download complete</span>'+
+      `<span class="text">Update download is complete, the app is restarting after <span class="time">5.0s</span>.</span>`;
+    let after5s = performance.now() + 5000;
+    setInterval(() => {
+      dialog.$('.time').textContent = ((after5s - performance.now()) / 1000).toFixed(1);
+    }, 200);
+  });
+} catch {}
+
 const getSettings = function() { return settings };
 export {
   codeStyle, storage, parser, message, getHelpMenuItems,
@@ -3514,5 +3600,5 @@ export {
   CompressedStorage, Compressor,
   Toast, Console, KeyInspector,
   Button, ButtonDisplay, ButtonGroup,
-  ButtonRow, CalcDisplay, Settings
+  ButtonRow, CalcDisplay, Settings, SettingsEvent
 }

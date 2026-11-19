@@ -103,6 +103,9 @@ const { lookup } = require('mime-types');
 const path = require('path');
 const { platform } = require('process');
 const { version } = require('./package.json');
+const { autoUpdater } = require('electron-updater');
+autoUpdater.allowPrerelease = false;
+autoUpdater.autoDownload = false;
 
 app.on('window-all-closed', () => {
   if (platform === 'darwin') return;
@@ -128,6 +131,7 @@ const serveFile = filePath => {
     return new Response(null, { status: 404 });
   }
 };
+let /** @type {Electron.BrowserWindow} */ globalWin;
 // function getHelpMenuItems(fn) {
 // const grouped = {};
 // const scope = math.expression.mathWithTransform;
@@ -150,9 +154,13 @@ const serveFile = filePath => {
 //   }));
 // }
 
+app?.disableHardwareAcceleration();
+app?.commandLine?.appendSwitch('enable-low-end-device-mode');
+app?.commandLine?.appendSwitch('disable-gpu');
+app?.commandLine?.appendSwitch('js-flags', '--max-old-space-size=512');
 app.whenReady().then(() => {
   app.setAsDefaultProtocolClient('uc');
-  protocol.handle('uc', request => {
+  protocol.handle('uc', async request => {
     const url = new URL(request.url);
     switch (url.hostname) {
       case 'public':
@@ -161,11 +169,58 @@ app.whenReady().then(() => {
         return serveFile(path.join(__dirname, url.pathname));
       case 'libs':
         return serveFile(path.join(__dirname, 'public', 'libs', url.pathname));
+      case 'other': {
+        switch (url.pathname) {
+          case '/uc-version':
+            let newVersion = (await fetch(
+              'https://github.com/PhantomusBiscuit/ultimate-calculator/raw/refs/heads/main/package.json'
+            ).then(t => t.json())).version;
+            return new Response(JSON.stringify({ newVersion, currentVersion: version }), {
+              'Content-Type': 'application/json',
+            });
+          default: break;
+        }
+      }
       default:
         return new Response(null, { status: 404 });
     }
   });
   createWindow();
+
+  // 1. Only check for updates if the app is packaged (not in dev)
+  if (app.isPackaged) {
+    // This checks for updates and shows a native notification when downloaded
+    autoUpdater.checkForUpdatesAndNotify();
+
+    // 2. Handle the "update downloaded" event to prompt the user
+    autoUpdater.on('update-available', (info) => {
+      // 1. Send the event to the renderer
+      globalWin.webContents.send('show-update-dialog', { version: info.version });
+
+      // 2. Wait for the response using a one-time listener
+      ipcMain.once('update-dialog-response', (_, result) => {
+        if (result === 'update') {
+          autoUpdater.downloadUpdate();
+          autoUpdater.on('download-progress', (progress) => {
+            globalWin.webContents.send('download-progress', { ...progress });
+          });
+          autoUpdater.on('update-downloaded', (e) => {
+            globalWin.webContents.send('update-downloaded');
+            setTimeout(() => {
+              autoUpdater.quitAndInstall();
+            }, 5000);
+          });
+        } else {
+          console.log('User chose to update later.');
+        }
+      });
+    });
+
+    // 3. Handle errors gracefully
+    autoUpdater.on('error', (err) => {
+      console.error('Update error:', err);
+    });
+  }
 });
 
 const /** @type {Electron.BrowserWindowConstructorOptions} */ presetWindow = {
@@ -201,6 +256,7 @@ const /** @type {Electron.BrowserWindowConstructorOptions} */ presetWindow = {
 function createWindow(url) {
   const win = new BrowserWindow(presetWindow);
   win.loadURL(url ?? 'uc://public/index.html');
+  globalWin = win;
 
   ipcMain.on('window', (_, action, ...args) => {
     switch (action) {
@@ -232,6 +288,7 @@ function createWindow(url) {
         let localWin = BrowserWindow.fromWebContents(
           webContents.fromFrame(webFrameMain.fromFrameToken(_.senderFrame.processId, _.senderFrame.frameToken))
         );
+        if (!localWin) return console.warn('Queried window is not present or undefined / null.');
 
         localWin.setMinimumSize(0, 0);
         const [currentW, currentH] = localWin.getSize();
@@ -252,6 +309,7 @@ function createWindow(url) {
         let localWin = BrowserWindow.fromWebContents(
           webContents.fromFrame(webFrameMain.fromFrameToken(_.senderFrame.processId, _.senderFrame.frameToken))
         );
+        if (!localWin) return console.warn('Queried window is not present or undefined / null.');
 
         localWin.setTitleBarOverlay({
           color: args[0]?.color,
@@ -311,6 +369,12 @@ function createWindow(url) {
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: key });
   });
   ipcMain.handle('exec', (_, command) => {
+    /**
+     * Consider **not** using `uc.exec` in the renderer process for security reasons.
+     * This is only for development purposes.
+     */
+    console.warn('Consider %cnot%c using `uc.exec` in the renderer process for security reasons.\
+    This is only for development purposes.', 'font-weight: bold; font-style: italic;', '');
     return eval(command);
   });
 
@@ -362,42 +426,7 @@ function createWindow(url) {
       isFullscreen: win.isFullScreen(),
     });
   };
-  let menu = Menu.buildFromTemplate([
-    {
-      label: 'File',
-      submenu: [
-        { label: 'Zoom: 0 (100%)', enabled: false, id: 'zoom-indicator' },
-        { label: 'Zoom in', accelerator: 'Ctrl+=', role: 'zoomIn' },
-        { label: 'Zoom out', accelerator: 'Ctrl+-', role: 'zoomOut' },
-        { label: 'Zoom reset', accelerator: 'Ctrl+0', role: 'resetZoom' },
-        { type: 'separator' },
-        { label: 'Cut', accelerator: 'Ctrl+X', role: 'cut' },
-        { label: 'Copy', accelerator: 'Ctrl+C', role: 'copy' },
-        { label: 'Paste', accelerator: 'Ctrl+V', role: 'paste' },
-        { type: 'separator' },
-        { label: 'Reload', accelerator: 'Ctrl+R', role: 'reload' },
-        { label: 'Force reload', accelerator: 'Ctrl+Shift+R', role: 'forceReload' },
-        { label: 'Preferences', click: () => newWindow('uc://public/settings.html'), accelerator: 'Ctrl+,' },
-        { type: 'separator' },
-        { label: 'Quit', accelerator: 'Ctrl+Q', role: 'close' },
-      ],
-    },
-    { label: 'Debug', submenu: [{ label: 'Toggle DevTools', accelerator: 'F12', role: 'toggleDevTools' }] },
-    {
-      label: 'Help', id: 'help-entry',
-      submenu: [{ label: 'Loading...', enabled: false }],
-    },
-    {
-      label: 'About',
-      submenu: [
-        { label: 'Manual', click: () => newWindow('uc://public/manual.html'), accelerator: 'Shift+F1' },
-        { get label() { return 'Version: ' + version }, enabled: false },
-        { type: 'separator' },
-        { label: 'About this app', click: () => newWindow('uc://local/index.html'), accelerator: 'Ctrl+F1' },
-      ],
-    },
-  ]);
-  let otherMenu = Menu.buildFromTemplate([
+  let template = [
     {
       label: 'File',
       submenu: [
@@ -412,27 +441,33 @@ function createWindow(url) {
         { type: 'separator' },
         { label: 'Reload', accelerator: 'CmdOrCtrl+R', role: 'reload' },
         { label: 'Force reload', accelerator: 'CmdOrCtrl+Shift+R', role: 'forceReload' },
+        { label: 'Preferences', click: () => newWindow({}, 'uc://public/settings.html'), accelerator: 'CmdOrCtrl+,' },
         { type: 'separator' },
         { label: 'Quit', accelerator: 'CmdOrCtrl+Q', role: 'close' },
       ],
     },
     { label: 'Debug', submenu: [{ label: 'Toggle DevTools', accelerator: 'F12', role: 'toggleDevTools' }] },
     {
-      label: 'Alt. shortcuts',
-      visible: false,
-      submenu: [{ label: 'Zoom in', accelerator: 'CmdOrCtrl+Shift+=', role: 'zoomIn' }],
+      label: 'Help', id: 'help-entry',
+      submenu: [{ label: 'Loading...', enabled: false }],
     },
     {
       label: 'About',
       submenu: [
-        {
-          label: 'Manual',
-          click: () => newWindow({ maximizable: true, minimizable: true }, 'uc://public/manual.html'),
-        },
-        { label: 'Version: 1.0.0', enabled: false },
+        { label: 'Manual', click: () => newWindow({}, 'uc://public/manual.html'), accelerator: 'Shift+F1' },
+        { get label() { return 'Version: ' + version }, enabled: false },
+        { type: 'separator' },
+        { label: 'About this app', click: () => newWindow({}, 'uc://local/index.html'), accelerator: 'CmdOrCtrl+F1' },
       ],
     },
-  ]);
+  ];
+  let menu = Menu.buildFromTemplate(template);
+
+  // TODO: strcutured clone
+  let otherMenu = (template);
+  delete otherMenu.find(a => a.label === 'Help');
+  otherMenu = Menu.buildFromTemplate(otherMenu);
+
   ipcMain.handle('update-help', (_, str) => {
     const helpEntry = menu.getMenuItemById('help-entry');
     if (helpEntry.submenu.items.length !== 0) return;
@@ -531,10 +566,6 @@ function createWindow(url) {
 //   );
 // }, 50);
 
-app?.disableHardwareAcceleration();
-app?.commandLine?.appendSwitch('enable-low-end-device-mode');
-app?.commandLine?.appendSwitch('disable-gpu');
-app?.commandLine?.appendSwitch('js-flags', '--max-old-space-size=512');
 
 // const windows = new Map();
 // ipcMain.handle('create-window', async (event, options) => {
@@ -587,6 +618,7 @@ app?.commandLine?.appendSwitch('js-flags', '--max-old-space-size=512');
 //     }
 //   }`;
 // });
+
 } catch (e) {
   console.error(e);
   process.exit(1);
