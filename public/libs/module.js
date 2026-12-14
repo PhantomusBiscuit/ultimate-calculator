@@ -32,7 +32,7 @@ var $body = document.querySelector('body'), $main = document.querySelector('main
 $ = document.querySelector.bind(document), $$ = document.querySelectorAll.bind(document),
 $n = document.createElement.bind(document);
 
-const { version } = await import('../../package.json');
+const { version } = await import('../../package.json', { with: { type: 'json' } });
 
 if (parent !== window && location.pathname.includes('/public/index.html')) {
   document.body.querySelectorAll(':not(.global-actions)').forEach(item => item.remove());
@@ -56,13 +56,10 @@ const o = {
    * @returns {D & { [Symbol.toStringTag]: T }}
    */
   createObject(name = 'Object', value) {
-    const proto = {};
-    Object.defineProperty(proto, Symbol.toStringTag, {
-      enumerable: false, configurable: false, value: name,
-    });
-    const obj = Object.create(proto);
-    Object.assign(obj, value);
-    return obj;
+    Object.defineProperty(value, Symbol.toStringTag, {
+      enumerable: false, value: name,
+    })
+    return value;
   },
   /**
    * @param {string} name
@@ -97,35 +94,11 @@ const o = {
     let m = l - (c / 2);
     return o.rgb(...arr.map(a => 255 * (a + m)));
   },
-  runJSParse: async el => {
-    var cmd = `return (async function() {
-      ${el.textContent}
-    })()`;
-    // globalConsole.log('cmd:', cmd);
-    try {
-      el.outerHTML = await new Function(cmd)();
-    } catch (e) {
-      el.outerHTML = 'Error: <code>' + e + '</code>';
-    }
-  },
-  parsePath: (p = '') => {
-    if (p === '/') return '<f onclick="loadFolder(&quot;/&quot;)">/</f>';
-    return p
-      .split('/')
-      .map(
-        (a, i, { length }) =>
-          `<f onclick="loadFolder(${o.safeHTML(
-            JSON.stringify(join('/', ...p.split('/'), ...Array(length - i - 1).fill('..')))
-          )})">${o.safeHTML(a) === '' ? '/' : o.safeHTML(a)}</f>`
-      )
-      .join('<sep></sep>');
-  },
-  parseStringPath: (text = '') => (text === '/' ? '/ ›' : '/' + (text === '' ? '/' : text).split('/').join(' › ')),
   syncTitle() {
     const target = $('title');
     const observer = new MutationObserver(() => {
       $('.title').innerHTML = document.title
-        .split(' | ')
+        .split(/\s[\|–]\s/)
         .map(a => a.toSafeHTML())
         .join('<m>|</m>');
     });
@@ -1007,7 +980,8 @@ class Settings extends EventTarget {
     /** @type {string} */ fontFamily: 'system-ui',
     /** @type {string} */ fontFamilyMonospace: 'monospace',
     /** @type {number} */ accentColor: 190,
-    /** @type {'a11y-dark' | 'a11y-light' | 'androidstudio' | 'arduino-light' | 'atom-one-dark' | 'atom-one-light' | 'color-brewer' | 'github-dark' | 'github' | 'gml' | 'googlecode-light' | 'idea' | 'intellij-light' | 'lightfair' | 'lioshi' | 'monokai' | 'night-owl' | 'nord' | 'panda-syntax-dark' | 'shades-of-purple' | 'tokyo-night-dark' | 'vs-light' | 'vs2015' | 'xcode-light'} */ javascriptTheme: 'a11y-dark',
+    /** @type {'a11y-dark' | 'a11y-light' | 'androidstudio' | 'arduino-light' | 'atom-one-dark' | 'atom-one-light' | 'color-brewer' | 'github-dark' | 'github' | 'gml' | 'googlecode-light' | 'idea' | 'intellij-light' | 'lightfair' | 'lioshi' | 'monokai' | 'night-owl' | 'nord' | 'panda-syntax-dark' | 'shades-of-purple' | 'tokyo-night-dark' | 'vs-light' | 'vs2015' | 'xcode-light'} */ javascriptTheme:
+      'a11y-dark',
     // /** @type {'dark' | 'light'} */
     // theme: 'dark',
 
@@ -1018,7 +992,7 @@ class Settings extends EventTarget {
       /** @type {number} */ precision: 15,
       /** @type {'number' | 'BigNumber'} */ numberMode: 'number',
       /** @type {'rectangular' | 'polar'} */ complexMode: 'rectangular',
-      /** @type {'"' | '\''} */ quoteNotation: '\'',
+      /** @type {'"' | '\''} */ quoteNotation: "'",
       /** @type {',' | "'" | ' ' | ''} */ thousandsSeparator: ' ',
       /** @type {',' | "'" | ' ' | ''} */ thousandthsSeparator: ' ',
       /** @type {boolean} */ livePreview: true,
@@ -1234,13 +1208,10 @@ class Settings extends EventTarget {
   };
   constructor() {
     super();
-    Object.defineProperties(this, {
-      html: { enumerable: false, writable: false },
-      entries: { configurable: false },
-    });
+    Object.defineProperties(this, { html: { enumerable: false, writable: false }, entries: { configurable: false } });
     Object.defineProperties(Object.getPrototypeOf(this), {
-      [Symbol.toStringTag]: { enumerable: false, writable: false, value: 'Settings' }
-    })
+      [Symbol.toStringTag]: { enumerable: false, writable: false, value: 'Settings' },
+    });
   }
 
   /**
@@ -1249,9 +1220,9 @@ class Settings extends EventTarget {
   set(key, value) {
     const oldValue = this.get(key);
     const newValue = this.#setByPath(key, value);
-    this.dispatchEvent(new SettingsEvent('change', {
-      detail: o.createObject('SettingsEventDetail', { key, oldValue, newValue })
-    }));
+    this.dispatchEvent(
+      new SettingsEvent('change', { detail: o.createObject('SettingsEventDetail', { key, oldValue, newValue }) })
+    );
     return this;
   }
   /**
@@ -1273,16 +1244,15 @@ class Settings extends EventTarget {
     return this;
   }
 
-  toJSON() { return structuredClone(this.entries); }
+  toJSON() {
+    return structuredClone(this.entries);
+  }
   async load() {
-    const res = await storage.get('settings');
+    const res = (await storage.get('settings')) ?? Settings.TEMPLATE_ENTRIES;
     const instance = Settings.fromJSON(res);
     console.debug('Loaded settings');
     instance.addEventListener('change', async () => {
-      message.postMessage({
-        type: 'ultimate-calculator-settings-changed', changed: true,
-        settings: this.toJSON()
-      });
+      message.postMessage({ type: 'ultimate-calculator-settings-changed', changed: true, settings: this.toJSON() });
       setSettings();
       await storage.set('settings', instance.toJSON());
       console.debug('Saved settings');
@@ -1308,33 +1278,44 @@ class Settings extends EventTarget {
     Object.assign(newSettings.entries, o.createObject('SettingsEntries', structuredClone(json)));
     return newSettings;
   }
-  static TEMPLATE_ENTRIES = o.createObject('SettingsEntriesReadOnly', Object.create(null, {
-    /** @type {string} */ fontFamily: { value: 'system-ui', writable: false },
-    /** @type {string} */ fontFamilyMonospace: { value: 'monospace', writable: false },
-    /** @type {number} */ accentColor: { value: 190, writable: false },
-    /** @type {'a11y-dark' | 'a11y-light' | 'androidstudio' | 'arduino-light' | 'atom-one-dark' | 'atom-one-light' | 'color-brewer' | 'github-dark' | 'github' | 'gml' | 'googlecode' | 'idea' | 'intellij-light' | 'lightfair' | 'lioshi' | 'monokai' | 'night-owl' | 'nord' | 'panda-syntax-dark' | 'shades-of-purple' | 'tokyo-night-dark' | 'vs' | 'vs2015' | 'xcode'} */ javascriptTheme: { value: 'a11y-dark', writable: false },
-    // /** @type {'dark' | 'light'} */
-    // theme: 'dark',
+  static TEMPLATE_ENTRIES = o.createObject(
+    'SettingsEntriesReadOnly',
+    Object.create(null, {
+      /** @type {string} */ fontFamily: { enumerable: true, value: 'system-ui' },
+      /** @type {string} */ fontFamilyMonospace: { enumerable: true, value: 'monospace' },
+      /** @type {number} */ accentColor: { enumerable: true, value: 190 },
+      /** @type {'a11y-dark' | 'a11y-light' | 'androidstudio' | 'arduino-light' | 'atom-one-dark' | 'atom-one-light' | 'color-brewer' | 'github-dark' | 'github' | 'gml' | 'googlecode' | 'idea' | 'intellij-light' | 'lightfair' | 'lioshi' | 'monokai' | 'night-owl' | 'nord' | 'panda-syntax-dark' | 'shades-of-purple' | 'tokyo-night-dark' | 'vs' | 'vs2015' | 'xcode'} */ javascriptTheme:
+        { enumerable: true, value: 'a11y-dark' },
+      // /** @type {'dark' | 'light'} */
+      // theme: 'dark',
 
-    /** @type {boolean} */ colorButtons: { value: true, writable: false },
-    /** @type {number} */ fontSize: { value: 14, writable: false },
-    /** @type {'reduce' | 'no-reduce' | 'auto'} */ reduceMotion: { value: 'auto', writable: false },
-    math: { writable: false, value: Object.create(null, {
-      /** @type {number} */ precision: { value: 15, writable: false },
-      /** @type {'number' | 'BigNumber'} */ numberMode: { value: 'number', writable: false },
-      /** @type {'rectangular' | 'polar'} */ complexMode: { value: 'rectangular', writable: false },
-      /** @type {'"' | '\''} */ quoteNotation: { value: '\'', writable: false },
-      /** @type {',' | "'" | ' ' | ''} */ thousandsSeparator: { value: ' ', writable: false },
-      /** @type {',' | "'" | ' ' | ''} */ thousandthsSeparator: { value: ' ', writable: false },
-      /** @type {boolean} */ livePreview: { value: true, writable: false },
-      /** @type {'deg' | 'rad' | 'grad'} */ angleMode: { value: 'rad', writable: false },
-      /** @type {'auto'|'fixed'|'exponential'|'engineering'|'bin'|'oct'|'hex'} */ notation: { value: 'auto', writable: false },
-      /** @type {number} */ maxSignificantDigits: { value: 512, writable: false },
-    }) },
-    history: { writable: false, value: Object.create(null, {
-      /** @type {number} */ maxEntries: { value: 100, writable: false },
-    }) }
-  }));
+      /** @type {boolean} */ colorButtons: { enumerable: true, value: true },
+      /** @type {number} */ fontSize: { enumerable: true, value: 14 },
+      /** @type {'reduce' | 'no-reduce' | 'auto'} */ reduceMotion: { enumerable: true, value: 'auto' },
+      math: {
+        enumerable: true,
+        value: Object.create(null, {
+          /** @type {number} */ precision: { enumerable: true, value: 15 },
+          /** @type {'number' | 'BigNumber'} */ numberMode: { enumerable: true, value: 'number' },
+          /** @type {'rectangular' | 'polar'} */ complexMode: { enumerable: true, value: 'rectangular' },
+          /** @type {'"' | '\''} */ quoteNotation: { enumerable: true, value: "'" },
+          /** @type {',' | "'" | ' ' | ''} */ thousandsSeparator: { enumerable: true, value: ' ' },
+          /** @type {',' | "'" | ' ' | ''} */ thousandthsSeparator: { enumerable: true, value: ' ' },
+          /** @type {boolean} */ livePreview: { enumerable: true, value: true },
+          /** @type {'deg' | 'rad' | 'grad'} */ angleMode: { enumerable: true, value: 'rad' },
+          /** @type {'auto'|'fixed'|'exponential'|'engineering'|'bin'|'oct'|'hex'} */ notation: {
+            enumerable: true,
+            value: 'auto',
+          },
+          /** @type {number} */ maxSignificantDigits: { enumerable: true, value: 512 },
+        }),
+      },
+      history: {
+        enumerable: true,
+        value: Object.create(null, { /** @type {number} */ maxEntries: { enumerable: true, value: 100 } }),
+      },
+    })
+  );
 }
 class SettingsEvent extends CustomEvent {
   /**
