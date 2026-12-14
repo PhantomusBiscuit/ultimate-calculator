@@ -32,7 +32,7 @@ var $body = document.querySelector('body'), $main = document.querySelector('main
 $ = document.querySelector.bind(document), $$ = document.querySelectorAll.bind(document),
 $n = document.createElement.bind(document);
 
-const { version } = await import('../../package.json', { with: { type: 'json' } });
+const { version } = (await import('../../package.json', { with: { type: 'json' } })).default;
 
 if (parent !== window && location.pathname.includes('/public/index.html')) {
   document.body.querySelectorAll(':not(.global-actions)').forEach(item => item.remove());
@@ -56,9 +56,9 @@ const o = {
    * @returns {D & { [Symbol.toStringTag]: T }}
    */
   createObject(name = 'Object', value) {
-    Object.defineProperty(value, Symbol.toStringTag, {
+    Reflect.defineProperty(value, Symbol.toStringTag, {
       enumerable: false, value: name,
-    })
+    });
     return value;
   },
   /**
@@ -1248,7 +1248,7 @@ class Settings extends EventTarget {
     return structuredClone(this.entries);
   }
   async load() {
-    const res = (await storage.get('settings')) ?? Settings.TEMPLATE_ENTRIES;
+    const res = (await storage.get('settings')) ?? new Settings().entries;
     const instance = Settings.fromJSON(res);
     console.debug('Loaded settings');
     instance.addEventListener('change', async () => {
@@ -1269,7 +1269,7 @@ class Settings extends EventTarget {
     return this;
   }
   reset() {
-    Object.assign(this.entries, Settings.TEMPLATE_ENTRIES);
+    Object.assign(this.entries, new Settings().entries);
     return this;
   }
   /** @returns {Settings} */
