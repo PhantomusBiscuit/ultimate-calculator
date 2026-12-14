@@ -10,9 +10,7 @@
 
   <link rel="stylesheet" href="assets/style.css">
 
-  <script type="module" src="./libs/math-import.js"></script>
-  <script>!('uc'in window)?window.uc=Object.assign(Object.create(null),{isNull:!0}):0</script>
-
+  <script>!('uc'in window)?window.uc=Object.assign(Object.create(null),{isNull:!0}):0;document.querySelector('html').dataset.theme=window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'</script>
   <script src="./libs/module.js" type="module"></script>
   <style>
     main { grid-template-rows: auto 1fr; }
@@ -38,43 +36,43 @@
   <header class="global-actions">
     <button class="btn-transparent close" title="Close" onclick="window.close()"><i class="mdi-window-close"></i></button>
     <span class="title">Ultimate Calculator &ndash; Result array</span>
-    <img id="app-favicon" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3C/svg%3E" alt="TuneFlow">
+    <img id="app-favicon" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3C/svg%3E" alt="UC">
   </header>
   <main>
     <div class="output-array"></div>
     <div class="loading"><i class="mdi mdi-loading mdi-spin"></i> Loading&mldr;</div>
   </main>
+  <div class="context-menu" popover="auto"></div>
 </body>
-<scripts>
-  <script type="module">
-    import { $, $n, Compressor, m } from "./libs/module.js";
-    async function main() {
-      let c = new Compressor({ format: 'gzip', output: 'base64' });
-      let array = await c.decompressText(new URLSearchParams(location.search).get('array'));
-      array = JSON.parse(array, math.reviver);
-      console.log(array);
+<script type="module">
+  import { m } from './libs/module+math.js';
+  import { $, $n, Compressor } from './libs/module.js';
+  async function main() {
+    let c = new Compressor({ format: 'gzip', output: 'base64' });
+    let array = await c.decompressText(new URLSearchParams(location.search).get('array'));
+    array = JSON.parse(array, math.reviver);
+    if ('toArray' in array)
+      array = array.toArray();
 
-
-      const outputArray = $('.output-array');
-      function create(el, arr) {
-        let addedHTML = '<div class="array">';
-        addedHTML += '<calc-op>[</calc-op>';
-        arr.forEach((a, i) => {
-          const outputItem = $n('span');
-          let output = a;
-          outputItem.className = 'item';
-          outputItem.innerHTML = '<span class="number">'+i+'</span>';
-          outputItem.innerHTML += output.isArrayNode ? create(outputItem, output) : m.format(output);
-          addedHTML += outputItem.outerHTML;
-        });
-        addedHTML += '<calc-op>]</calc-op>';
-        addedHTML += '</div>';
-        el.innerHTML += addedHTML;
-        return addedHTML;
-      };
-      create(outputArray, array);
-    }
-    main()
-  </script>
-</scripts>
+    const outputArray = $('.output-array');
+    function create(el, arr) {
+      let addedHTML = '<div class="array">';
+      addedHTML += '<calc-op>[</calc-op>';
+      arr.forEach((a, i) => {
+        const outputItem = $n('span');
+        let output = a;
+        outputItem.className = 'item';
+        outputItem.innerHTML = '<span class="number">'+i+'</span>';
+        outputItem.innerHTML += output.isArrayNode ? create(outputItem, output) : m.format(output);
+        addedHTML += outputItem.outerHTML;
+      });
+      addedHTML += '<calc-op>]</calc-op>';
+      addedHTML += '</div>';
+      el.innerHTML += addedHTML;
+      return addedHTML;
+    };
+    create(outputArray, array);
+  }
+  main()
+</script>
 </html>

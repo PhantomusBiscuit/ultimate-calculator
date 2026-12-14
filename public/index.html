@@ -2,7 +2,7 @@
 <!--
   Required Notice: Copyright Ⓒ 2026 PhantomusBiscuit (https://phantomusbiscuit.github.io/ultimate-calculator)
 -->
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,84 +13,38 @@
   <link rel="shortcut icon" href="../favicon.png" type="image/png">
   <link rel="shortcut icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="shortcut icon" href="../favicon.ico" type="image/vnd.microsoft.icon">
-  <base href="..">
   <title>Ultimate Calculator</title>
 
   <link rel="stylesheet" href="./assets/style.css">
-  <script type="module" src="./libs/math-import.js"></script>
-  <script>!('uc'in window)?window.uc=Object.assign(Object.create(null),{isNull:!0}):0</script>
+  <script type="module" src="./libs/module+math.js"></script>
+  <script>!('uc'in window)?window.uc=Object.assign(Object.create(null),{isNull:!0}):0;document.querySelector('html').dataset.theme=window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'</script>
 
   <script src="./libs/module.js" type="module"></script>
   <script src="./script.js" type="module"></script>
 
-  <!-- <script src="./libs/nerdamer/nerdamer.core.js"></script>
-  <script src="./libs/nerdamer/Algebra.js"></script>
-  <script src="./libs/nerdamer/Calculus.js"></script>
-  <script src="./libs/nerdamer/Solve.js"></script> -->
-</head>
-<body>
-  <header class="global-actions">
-    <button class="btn-transparent close" title="Close" onclick="uc.close()"><i class="mdi-window-close"></i></button>
-    <button class="btn-transparent maximize" title="Maximize" onclick="uc.toggleMaximize()"><i class="mdi-window-maximize"></i></button>
-    <button class="btn-transparent minimize" title="Minimize" onclick="uc.minimize()"><i class="mdi-minus"></i></button>
-    <i style="width: 8px;"></i>
-    <button class="btn-transparent keep-above" title="Keep this window above others"><i class="mdi-chevron-up"></i></button>
-    <span class="title">Ultimate Calculator</span>
-    <div class="menus"></div>
-    <img id="app-favicon" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3C/svg%3E" alt="UC">
-  </header>
-  <main>
-    <div class="loading"><i class="mdi mdi-loading mdi-spin"></i> Loading&mldr;</div>
-  </main>
-  <dialog id="result-types-dialog"></dialog>
-  <div class="context-menu" popover="auto"></div>
-  <section class="debug-status" hidden>
-    <section class="item key-value-pairs">
-      <b>FPS<i class="colon">:&nbsp;</i></b><span><null></null></span>
-      <b>Time<i class="colon">:&nbsp;</i></b><span><null></null></span>
-      <b>Size<i class="colon">:&nbsp;</i></b><span><null></null></span>
-      <b>Refresh rate<i class="colon">:&nbsp;</i></b><span><unknown></unknown></span>
-      <b>PID<i class="colon">:&nbsp;</i></b><span><unknown></unknown></span>
-      <b>Uptime<i class="colon">:&nbsp;</i></b><span><null></null></span>
-      <i></i><i></i>
-      <b>Electron<i class="colon">:&nbsp;</i></b><span><null></null></span>
-      <b>Nodejs<i class="colon">:&nbsp;</i></b><span><null></null></span>
-      <b>Chromium<i class="colon">:&nbsp;</i></b><span><null></null></span>
-      <b>V8<i class="colon">:&nbsp;</i></b><span><null></null></span>
-    </section>
-    <section class="item">
-      Press <div class="shortcut">
-        <div key="shift"></div>
-        <div key="F10"></div>
-      </div> to copy the debug info.
-    </section>
-  </section>
-  <section class="toasts"></section>
-</body>
-<scripts>
   <style>
-  .debug-status {
-    position: fixed; bottom: 6px; right: 6px;
-    max-width: calc(100vw - 12px);
-    width: max-content; flex-wrap: wrap;
-    display: flex; gap: 4px; align-items: end;
-    z-index: 100; flex-direction: column;
-  }
-  .debug-status .colon { zoom: 0.001; }
-  .debug-status > .item {
-    outline: 2px solid var(--bg-dark-2);
-    border-radius: 1em; padding: .5em 1em;
-    pointer-events: none;
-    width: max-content; background: var(--bg-dark);
-    gap: 4px;
+    .debug-status {
+      position: fixed; bottom: 6px; right: 6px;
+      max-width: calc(100vw - 12px);
+      width: max-content; flex-wrap: wrap;
+      display: flex; gap: 4px; align-items: end;
+      z-index: 100; flex-direction: column;
+    }
+    .debug-status .colon { zoom: 0.001; }
+    .debug-status > .item {
+      outline: 2px solid var(--bg-dark-2);
+      border-radius: 1em; padding: .5em 1em;
+      pointer-events: none;
+      width: max-content; background: var(--bg-dark);
+      gap: 4px;
 
-    display: flex;
-    &.key-value-pairs { display: grid; grid-template-columns: 1fr auto; gap: 0.25em 1em; }
-  }
-  .debug-status > .item > * {
-    text-wrap-mode: nowrap;
-    flex: 0; font-variant-numeric: tabular-nums slashed-zero;
-  }
+      display: flex;
+      &.key-value-pairs { display: grid; grid-template-columns: 1fr auto; gap: 0.25em 1em; }
+    }
+    .debug-status > .item > * {
+      text-wrap-mode: nowrap;
+      flex: 0; font-variant-numeric: tabular-nums slashed-zero;
+    }
   </style>
   <script type="module">
     import { $, o, Toast } from './libs/module.js';
@@ -144,19 +98,20 @@
     }
     loop();
 
-    const versions = uc?.versions?.();
+    const versions = uc.versions();
+    const sysInfo = await uc.getSystemInfo();
     setInterval(() => {
       if (debugMenu?.hasAttribute?.('hidden')) return;
       let children = [
         debugMenu.children.item(0).querySelectorAll('span'),
-        debugMenu.children.item(1).querySelectorAll('span')
+        debugMenu.children.item(1).querySelectorAll('code'),
       ];
 
-      [...children[0]].forEach((el, i) => {
+      [...children[0], ...children[1]].forEach((el, i) => {
         switch (i) {
           case 0: el.textContent = fps.toFixed(0); break;
           case 1: el.textContent = new Date().toISOString(); break;
-          case 2: el.textContent = innerWidth + '×' + innerHeight; break;
+          case 2: el.textContent = innerWidth.toString().concat('×', innerHeight, ' / ', outerWidth, '×', outerHeight); break;
           case 3: el.textContent = `${refreshRate.toString()} (${(1000 / refreshRate.value).toFixed(2)}ms)`; break;
           case 4: el.textContent = uc?.pid?.(); break;
           case 5: el.textContent = o?.formatTime((uc?.appUptime?.() ?? -1000) / 1000); break;
@@ -165,10 +120,121 @@
           case 7: el.textContent = versions.node; break;
           case 8: el.textContent = versions.chrome; break;
           case 9: el.textContent = versions.v8; break;
+          case 10: el.textContent = versions.uc; break;
+
+          case 11: el.textContent = sysInfo.platform; break;
+          case 12: el.textContent = sysInfo.wm; break;
+          case 13: el.textContent = sysInfo.distro; break;
+          case 14: el.textContent = sysInfo.kernel; break;
+          case 15: el.textContent = sysInfo.desktop; break;
           default: break;
         }
       });
     }, 1000 / refreshRate.value);
   </script>
-</scripts>
+  <link rel="manifest" href="../manifest.json">
+  <script>
+    const CACHE_NAME = 'uc-cache-v1';
+    const urlsToCache = [
+      '/public/index.html',
+      '/public/function-preview.html',
+      '/public/help.html',
+      '/public/manual.html',
+      '/public/settings.html',
+      '/public/show-array.html',
+      '/public/assets/style.css',
+      '/public/script.js',
+      '/public/libs/module.js',
+      '/public/libs/module+math.js',
+      '/public/libs/npm/@babel-runtime@7.29.2-helpers-defineProperty-+esm.js',
+      '/public/libs/npm/@babel-runtime@7.29.2-helpers-extends-+esm.js',
+      '/public/libs/npm/complex.js@2.4.3-+esm.js',
+      '/public/libs/npm/decimal.js@10.6.0-+esm.js',
+      '/public/libs/npm/escape-latex@1.2.0-+esm.js',
+      '/public/libs/npm/fraction.js@5.3.4-+esm.js',
+      '/public/libs/npm/javascript-natural-sort@0.7.1-+esm.js',
+      '/public/libs/npm/seedrandom@3.0.5-+esm.js',
+      '/public/libs/npm/tiny-emitter@2.1.0-+esm.js',
+      '/public/libs/npm/typed-function@4.2.2-+esm.js',
+      '/public/libs/simply-beautiful+esm.js',
+      '/public/libs/showdown+esm.js',
+      '/public/libs/math+esm.js',
+      '/public/libs/math-import.js',
+      '/public/libs/katex+esm.js',
+      '/public/libs/html2canvas+esm.js',
+      '/public/libs/highlight.js',
+      '/favicon.png',
+      '/favicon.svg',
+      '/favicon.ico',
+    ];
+
+    // Install event: cache core assets
+    self.addEventListener('install', (event) => {
+      event.waitUntil(
+        caches.open(CACHE_NAME)
+          .then((cache) => cache.addAll(urlsToCache))
+      );
+    });
+
+    // Fetch event: serve from cache first, fallback to network
+    self.addEventListener('fetch', (event) => {
+      event.respondWith(
+        caches.match(event.request)
+          .then((response) => response || fetch(event.request))
+      );
+    });
+  </script>
+
+  <!-- <script src="./libs/nerdamer/nerdamer.core.js"></script>
+  <script src="./libs/nerdamer/Algebra.js"></script>
+  <script src="./libs/nerdamer/Calculus.js"></script>
+  <script src="./libs/nerdamer/Solve.js"></script> -->
+</head>
+<body>
+  <header class="global-actions">
+    <button class="btn-transparent close" title="Close" onclick="uc.close()"><i class="mdi-window-close"></i></button>
+    <button class="btn-transparent maximize" title="Maximize" onclick="uc.toggleMaximize()"><i class="mdi-window-maximize"></i></button>
+    <button class="btn-transparent minimize" title="Minimize" onclick="uc.minimize()"><i class="mdi-minus"></i></button>
+    <i style="width: 8px;"></i>
+    <button class="btn-transparent keep-above" title="Keep this window above others"><i class="mdi-chevron-up"></i></button>
+    <span class="title">Ultimate Calculator</span>
+    <div class="menus"></div>
+    <img id="app-favicon" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3C/svg%3E" alt="UC">
+  </header>
+  <main>
+    <div class="loading"><i class="mdi mdi-loading mdi-spin"></i> Loading&mldr;</div>
+  </main>
+  <dialog id="result-types-dialog"></dialog>
+  <section class="debug-status" hidden>
+    <section class="item key-value-pairs">
+      <b>FPS<i class="colon">: </i></b><span><null></null></span>
+      <b>Time<i class="colon">: </i></b><span><null></null></span>
+      <b>Size<i class="colon">: </i></b><span><null></null></span>
+      <b>Refresh rate<i class="colon">: </i></b><span><unknown></unknown></span>
+      <b>PID<i class="colon">: </i></b><span><unknown></unknown></span>
+      <b>Uptime<i class="colon">: </i></b><span><null></null></span>
+      <i></i><i></i>
+      <b>Electron<i class="colon">: </i></b><span><null></null></span>
+      <b>Nodejs<i class="colon">: </i></b><span><null></null></span>
+      <b>Chromium<i class="colon">: </i></b><span><null></null></span>
+      <b>V8<i class="colon">: </i></b><span><null></null></span>
+      <b>UC<i class="colon">: </i></b><span><null></null></span>
+    </section>
+    <section class="item key-value-pairs">
+      <b>Platform</b><code><null></null></code>
+      <b title="Window manager">WM</b><code><null></null></code>
+      <b title="Distrobution">Distro</b><code><null></null></code>
+      <b>Kernel</b><code><null></null></code>
+      <b>Desktop</b><code><null></null></code>
+    </section>
+    <section class="item">
+      Press <div class="shortcut">
+        <div key="shift"></div>
+        <div key="F10"></div>
+      </div> to copy the debug info.
+    </section>
+  </section>
+  <section class="toasts"></section>
+  <div class="context-menu" popover="auto"></div>
+</body>
 </html>

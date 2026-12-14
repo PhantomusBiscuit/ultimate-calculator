@@ -132,12 +132,12 @@ All app windows load through a custom privileged protocol instead of `file://`. 
 
 | URL | Resolves to |
 | --- | --- |
-| `uc://public/index.html` | `public/index.html` |
-| `uc://public/settings.html` | `public/settings.html` |
-| `uc://local/preload.js` | `preload.js` (project root) |
-| `uc://libs/math+esm.js` | `public/libs/math+esm.js` |
+| `uc://file/public/index.html` | `public/index.html` |
+| `uc://file/public/settings.html` | `public/settings.html` |
+| `uc://file/preload.js` | `preload.js` (project root) |
+| `uc://file/public/libs/math+esm.js` | `public/libs/math+esm.js` |
 
-The main window opens `uc://public/index.html` by default. Unknown hosts return a 404.
+The main window opens `uc://file/public/index.html` by default. Unknown hosts return a 404.
 
 ## Keyboard shortcuts
 
@@ -158,6 +158,8 @@ On macOS, use <kbd>Cmd</kbd> where <kbd>Ctrl</kbd> is listed.
 | <kbd>Ctrl</kbd>+<kbd>Space</kbd> | Toggle minimal mode. |
 | <kbd>Alt</kbd>+<kbd>0</kbd> | Open the application menu. |
 | <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>4</kbd> | Open a specific application menu. |
+| <kbd>Shift</kbd>+<kbd>F1</kbd> | Open the manual. (placeholder) |
+| <kbd>Ctrl</kbd>+<kbd>F1</kbd> | About the app. |
 | <kbd>Esc</kbd> | Close open menus. |
 | <kbd>F10</kbd> | Toggle the debug overlay. |
 | <kbd>Shift</kbd>+<kbd>F10</kbd> | Copy debug information to the clipboard. |
@@ -167,7 +169,7 @@ On macOS, use <kbd>Cmd</kbd> where <kbd>Ctrl</kbd> is listed.
 | Shortcut | Action |
 | --- | --- |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Open Preferences. |
-| <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>0</kbd> | Zoom in / out / reset. |
+| <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>0</kbd> <span style="color:red">*</span> | Zoom in / out / reset. |
 | <kbd>Ctrl</kbd>+<kbd>R</kbd><span style="color:red">&nbsp;*</span> | Reload. |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd><span style="color:red">&nbsp;*</span> | Force reload. |
 | <kbd>F12</kbd><span style="color:red">&nbsp;*</span> | Toggle DevTools. |
@@ -187,13 +189,14 @@ On macOS, use <kbd>Cmd</kbd> where <kbd>Ctrl</kbd> is listed.
 │   ├── settings.html                Preferences window
 │   ├── help.html                    mathjs function help window
 │   ├── function-preview.html        Function source preview window
+│   ├── external-website.html        External websites handler (available only for the packaged version)
 │   ├── manual.html                  Manual window (placeholder)
 │   ├── show-array.html              Expanded array result window
 │   ├── assets/                      Styles, themes, icons, manual data, hero image
 │   ├── fonts/                       Noto Sans and Material Design Icons fonts
 │   └── libs/
 │       ├── module.js                Core UI helpers, Settings, CalcDisplay, formatting
-│       ├── math-import.js           mathjs bootstrap (`window.math`)
+│       ├── module+math.js           mathjs bootstrap (`window.math`)
 │       ├── math+esm.js              Bundled mathjs build
 │       ├── highlight.js             Syntax highlighter
 │       ├── katex+esm.js             KaTeX library
@@ -210,7 +213,7 @@ On macOS, use <kbd>Cmd</kbd> where <kbd>Ctrl</kbd> is listed.
 
 1. `main.js` starts Electron, registers the `uc://` protocol, builds the native menus, and creates the main window.
 2. `preload.js` exposes a small, sandboxed API to the renderer (`uc.*`) and injects the console timestamp wrapper.
-3. `public/index.html` loads `math-import.js`, `module.js`, and `script.js` as ES modules.
+3. `public/index.html` loads `module+math.js`, `module.js`, and `script.js` as ES modules.
 4. `module.js` owns settings, compressed storage, result formatting, and the calculator display.
 5. `script.js` wires the keypad, menus, autocomplete, and global shortcuts to that core.
 

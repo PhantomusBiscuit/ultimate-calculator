@@ -22,14 +22,14 @@
   "exclude": [
     "node_modules",
     "dist",
-    "public/libs/common/**",
-    "public/libs/mathjs.js",
-    "public/libs/math.js",
-    "public/libs/import.js",
+    "public/libs/npm/**",
+    "public/libs/math+esm.js",
+    "public/libs/module+math.js",
     "public/libs/highlight.js",
     "public/libs/hljs/**",
-    "public/libs/html2canvas.js",
-    "public/libs/snapdom.js",
-    "public/libs/nerdamer/**"
+    "public/libs/katex+esm.js",
+    "public/libs/showdown+esm.js",
+    "public/libs/nerdamer/**",
+    "public/libs/simply-beautiful+esm.js"
   ]
 }

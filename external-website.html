@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<!--
+  Required Notice: Copyright Ⓒ 2026 PhantomusBiscuit (https://phantomusbiscuit.github.io/ultimate-calculator)
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ultimate Calculator &ndash; External Website</title>
+  <link rel="stylesheet" href="./public/assets/style.css">
+
+  <link rel="apple-touch-icon" href="favicon.png">
+  <link rel="shortcut icon" href="favicon.png" type="image/png">
+  <link rel="shortcut icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="shortcut icon" href="favicon.ico" type="image/vnd.microsoft.icon">
+  <style>
+    iframe {
+      width: 100%; height: 100%;
+      border: none;
+    }
+    main {
+      display: block !important;
+    }
+  </style>
+
+  <script>!('uc'in window)?window.uc=Object.assign(Object.create(null),{isNull:!0}):0;document.querySelector('html').dataset.theme=window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'</script>
+</head>
+<body>
+  <header class="global-actions">
+    <span class="title">Ultimate Calculator &ndash; External Website</span>
+    <img id="app-favicon" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3C/svg%3E" alt="UC">
+  </header>
+  <main></main>
+  <div class="context-menu" popover="auto"></div>
+</body>
+<script type="module">
+  import { $ } from './public/libs/module.js';
+  if (location.protocol !== 'uc:' || parent !== window) {
+    document.body.querySelectorAll(':not(.global-actions)').forEach(item => item.remove());
+    const el = document.createElement('div');
+    el.className = 'loading error';
+    el.innerHTML = '<i class="mdi mdi-alert-circle"></i> This app cannot be run in a regular browser.<br><div align="center"><button class="btn-neutral" onclick="window.close()">Close</button></div>';
+    document.body.append(el);
+    let error = new (class AppError extends Error{})('This app cannot be run in a regular browser.');
+    throw error;
+  }
+  let parse = function() {
+    const text = arguments[0];
+    const el = document.createElement('_');
+    el.innerHTML = text;
+    return el.firstChild;
+  };
+  $('link').href = '//file/public/assets/style.css';
+  $('main').innerHTML = '<iframe sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals"></iframe>';
+  $('iframe').src = new URLSearchParams(location.search).get('url');
+  $('iframe').referrerPolicy = 'no-referrer';
+
+  // $('body').dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  // $('body').style.setProperty('--accent', 210);
+  $('body').style.gridTemplateRows = 'unset !important';
+</script>
+</html>

@@ -3,15 +3,16 @@
  */
 
 import {
-  CalcDisplay, ButtonDisplay, colors, N, codeStyle,
-  $, $$, $n, $body, $main, parser, m, o, lastCursorNode,
-  getSettings, storage, getHelpMenuItems, Toast, SettingsEvent
+  CalcDisplay, ButtonDisplay, parser, m, getHelpMenuItems,
+} from './libs/module+math.js';
+import {
+  colors, N, codeStyle, settings, Settings,
+  $, $$, $n, $body, $main, o, lastCursorNode, storage, Toast,
 } from './libs/module.js';
-let settings = getSettings();
 // #region - This part is only present in development
 Object.entries({
-  $, $$, $n, $body, $main, parser, m, o, getSettings,
-  storage, storage, getHelpMenuItems, Toast, SettingsEvent
+  $, $$, $n, $body, $main, parser, m, settings, Settings,
+  storage, storage, getHelpMenuItems, Toast
 }).forEach(item => window[item[0]] = item[1]);
 // #endregion
 
@@ -38,9 +39,21 @@ var evaluate = async function() {
       calcDisplay.setResultText(new SyntaxError('Not an integer'));
   }
 };
-var globalSettings = {
+let globalSettings = {
   outputMode: 'evaluate',
 };
+window.resultSettings = Object.setPrototypeOf({
+  get outputMode() {
+    return globalSettings.outputMode;
+  },
+  set outputMode(v) {
+    globalSettings.outputMode = ['evaluate', 'parse', 'simplify'].includes(v) ? v : 'evaluate';
+
+  }
+}, null);
+Object.defineProperty(window, 'resultSettings', {
+  configurable: false, writable: false,
+})
 
 const PARENTHESIS = new Set(['(', ')', '[', ']', '{', '}']);
 const OPERATORS = new Set([
@@ -133,18 +146,18 @@ primary.fromArray(calcDisplay, [
       ['<i class="mdi-arrow-right"></i>', '', '', () => buttonCallback('', 1), N, N, 2, colors.red],
       [null],
     // ], [
-      [
-        'Simp', '', '',
-        () =>
-          calcDisplay.evaluate({}, {
-            toggleOutputMode: true,
-            number:
-              calcDisplay.resultSettings.number === 'fraction'
-                ? ((globalSettings.outputMode = 'evaluate'), 'number')
-                : ((globalSettings.outputMode = 'simplify'), 'fraction'),
-          }),
-        N, N, 2, colors.purple
-      ],
+      // [
+      //   'Simp', '', '',
+      //   () =>
+      //     calcDisplay.evaluate({}, {
+      //       toggleOutputMode: true,
+      //       number:
+      //         calcDisplay.resultSettings.number === 'fraction'
+      //           ? ((globalSettings.outputMode = 'evaluate'), 'number')
+      //           : ((globalSettings.outputMode = 'simplify'), 'fraction'),
+      //     }),
+      //   N, N, 2, colors.purple
+      // ],
       [
         'All', '', '',
         () => (constantsMenu.open ? constantsMenu.close() : constantsMenu.showModal()),
@@ -155,17 +168,17 @@ primary.fromArray(calcDisplay, [
         () => (scopeMenu.open ? scopeMenu.close() : scopeMenu.showModal()),
         N, N, 2, colors.purple
       ],
-      [
-        'Exact', '', '',
-        () =>
-          calcDisplay.evaluate({}, {
-            parse:
-              globalSettings.outputMode === 'parse'
-                ? ((globalSettings.outputMode = 'evaluate'), false)
-                : ((globalSettings.outputMode = 'parse'), true),
-          }),
-        N, N, 2, colors.purple
-      ],
+      // [
+      //   'Exact', '', '',
+      //   () =>
+      //     calcDisplay.evaluate({}, {
+      //       parse:
+      //         globalSettings.outputMode === 'parse'
+      //           ? ((globalSettings.outputMode = 'evaluate'), false)
+      //           : ((globalSettings.outputMode = 'parse'), true),
+      //     }),
+      //   N, N, 2, colors.purple
+      // ],
     ],
   ],
 ]);
@@ -542,65 +555,66 @@ async function main() {
   let /** @type {HTMLElement} */ calcInput = calcDisplay.screen('calculator').$('calc-input');
   let /** @type {ChildNode | Text} */ textNode = calcInput.firstChild;
   let lastHighlightText = '';
-  calcInput.setAttribute('contenteditable', 'plaintext-only');
-  calcInput.setAttribute('spellcheck', 'false');
+  calcInput.enterKeyHint = 'enter';
+  calcInput.contentEditable = 'plaintext-only';
+  calcInput.spellcheck = false;
 
   function keydownEvent() {
     calcInput = calcDisplay.screen('calculator').$('calc-input');
-    textNode = calcInput.firstChild;
     calcDisplay.setInputText(calcInput.textContent);
     calcDisplay.evaluate({}, { saveToHistory: false });
-    if (calcInput.innerHTML === '<br>') calcInput.innerHTML = '';
+    calcInput.childNodes.forEach(item => item instanceof HTMLBRElement && item.remove());
 
     const ranges = { parenthesis: [], operators: [], functions: [], strings: [], comments: [] };
     const spans = [];
 
-    // Get the text node (assumes single text node)
-    if (!textNode || textNode.nodeType !== Node.TEXT_NODE) return;
-    const text = textNode.wholeText;
-    if (text === lastHighlightText) return;
-    lastHighlightText = text;
+    for (const textNode of calcInput.childNodes) {
+      if (!textNode || textNode.nodeType !== Node.TEXT_NODE) return;
+      const text = textNode.textContent;
+      if (text === lastHighlightText) return;
 
-    const makeRange = (start, end) => {
-      const range = new Range();
-      range.setStart(textNode, start);
-      range.setEnd(textNode, end);
-      return range;
-    };
+      lastHighlightText = text;
+      const makeRange = (start, end) => {
+        const range = new Range();
+        range.setStart(textNode, start);
+        range.setEnd(textNode, end);
+        return range;
+      };
 
-    // Single pass: strings & comments are opaque — parens, operators and function
-    // names inside them don't get highlighted (no overlapping ranges).
-    let i = 0;
-    let commentStart = -1, quote = null, stringStart = -1;
-    while (i < text.length) {
-      const char = text[i];
-      if (commentStart >= 0) { i++; continue; }                // in comment → skip to EOL
-      if (quote) {                                             // in string
-        if (char === '\\') { i++; continue; }                   // escaped char (\" etc.)
-        if (char === quote) {
-          ranges.strings.push(makeRange(stringStart, i + 1));
-          spans.push([stringStart, i + 1]);
-          quote = null;
+      // Single pass: strings & comments are opaque – parens, operators and function
+      // names inside them don't get highlighted (no overlapping ranges).
+      let i = 0;
+      let commentStart = -1, quote = null, stringStart = -1;
+      while (i < text.length) {
+        const char = text[i];
+        if (commentStart >= 0) { i++; continue; }                // in comment → skip to EOL
+        if (quote) {                                             // in string
+          if (char === '\\') { i++; continue; }                  // escaped char (\" etc.)
+          if (char === quote && text.at(i - 1) !== '\\') {
+            ranges.strings.push(makeRange(stringStart, i + 1));
+            spans.push([stringStart, i + 1]);
+            quote = null;
+          }
+          i++;
+          continue;
         }
+        if (char === '"' || char === "'") { quote = char; stringStart = i; i++; continue; }
+        if (char === '#') { commentStart = i; i++; continue; }
+        if (PARENTHESIS.has(char)) { ranges.parenthesis.push(makeRange(i, i + 1)); i++; continue; }
+        if (OPERATORS.has(char))   { ranges.operators.push(makeRange(i, i + 1));  i++; continue; }
         i++;
-        continue;
       }
-      if (char === '"' || char === "'") { quote = char; stringStart = i; i++; continue; }
-      if (char === '#') { commentStart = i; i++; continue; }
-      if (PARENTHESIS.has(char)) { ranges.parenthesis.push(makeRange(i, i + 1)); i++; continue; }
-      if (OPERATORS.has(char))   { ranges.operators.push(makeRange(i, i + 1));  i++; continue; }
-      i++;
-    }
-    if (commentStart >= 0) {
-      ranges.comments.push(makeRange(commentStart, text.length));
-      spans.push([commentStart, text.length]);
-    }
+      if (commentStart >= 0) {
+        ranges.comments.push(makeRange(commentStart, text.length));
+        spans.push([commentStart, text.length]);
+      }
 
-    // Function names, only outside strings/comments
-    const inSpan = index => spans.some(([start, end]) => index >= start && index < end);
-    for (const match of text.matchAll(FUNCTION_PATTERN))
-      if (!inSpan(match.index))
-        ranges.functions.push(makeRange(match.index, match.index + match[0].length));
+      // Function names, only outside strings/comments
+      const inSpan = index => spans.some(([start, end]) => index >= start && index < end);
+      for (const match of text.matchAll(FUNCTION_PATTERN))
+        if (!inSpan(match.index))
+          ranges.functions.push(makeRange(match.index, match.index + match[0].length));
+    }
 
     // Register the highlights
     CSS.highlights.set('parenthesis', new Highlight(...ranges.parenthesis));
@@ -613,7 +627,7 @@ async function main() {
     else CSS.highlights.delete('comments');
   }
   let m = new MutationObserver(() => {
-    requestAnimationFrame(() => keydownEvent());
+    keydownEvent();
   });
   m.observe(calcInput, { characterData: true, subtree: true, childList: true });
   calcInput.addEventListener('keydown', e => {
@@ -626,7 +640,7 @@ async function main() {
   //   const text = e.clipboardData.getData('text/plain').replaceAll(/\n|\r/gi, '').toWellFormed();
   //   document.execCommand('insertText', false, text);
   // });
-  uc.setMinSize?.();
+  // uc.setMinSize?.();
   // calcInput.addEventListener('change', e => requestAnimationFrame(() => keydownEvent()));
   // calcInput.addEventListener('keydown', (event) => {
   //   console.log('keydown');
@@ -662,13 +676,9 @@ var alert = function(text, timeout = 3000) {
     setTimeout(() => alertElement.remove(), timeout);
   } catch { origAlert(text); }
 };
-var focusInput = () => $('calc-input').focus();
+var focusInput = () => !navigator.app._isMobile() ? $('calc-input').focus() : 0;
 var append = async text => {
   focusInput();
-  // await [...text].forEachAsync(async char => {
-  //   $('calc-input').dispatchEvent(new KeyboardEvent('keydown'));
-  //   await uc.simulateChar(char);
-  // });
   document.execCommand('insertText', false, text);
 };
 var setText = text => {
@@ -752,108 +762,111 @@ uc.getMenuNames().then(items => {
 
 // #region - Constants Menu
 const constantsMenu = $n('dialog');
-$body.append(constantsMenu);
-constantsMenu.id = 'constant-menu';
-let entries = [...MATH_ENTRIES]
-  .sort().sort((a, b) => (typeof math[a]).toLowerCase().localeCompare((typeof math[b]).toLowerCase()));
-let helpFn = fn => {
-  let help = '(No description found)';
-  if (math.docs[fn]?.description)
-    help = math.docs[fn].description;
-  return help;
-};
+function updateAllMenu() {
+  $body.append(constantsMenu);
+  constantsMenu.id = 'constant-menu';
+  let entries = [...MATH_ENTRIES]
+    .sort().sort((a, b) => (typeof math[a]).toLowerCase().localeCompare((typeof math[b]).toLowerCase()));
+  let helpFn = fn => {
+    let help = '(No description found)';
+    if (math.docs[fn]?.description)
+      help = math.docs[fn].description;
+    return help;
+  };
 
-constantsMenu.innerHTML =
-  '<div class="text">' +
-  `<div class="autocomplete">${
-    entries
-    .map(a =>
-      `<div class="autocomplete-opt" opt-type="${math.typeOf(math[a]).toLowerCase()}" hint="${
-        helpFn(a).toSafeHTML()
-      }">${a.toSafeHTML()}</div>`
-    ).join('')}</div>` +
-  '<input type="text" class="input-field" id="constants-input"' +
-    'placeholder="Type a function (ex: sin)" spellcheck="false">' +
-  '<button class="btn-transparent close"><i class="mdi mdi-close"></i></button>' +
-  '</div>';
+  constantsMenu.innerHTML =
+    '<div class="text">' +
+    `<div class="autocomplete">${
+      entries
+      .map(a =>
+        `<div class="autocomplete-opt" opt-type="${math.typeOf(math[a]).toLowerCase()}" hint="${
+          helpFn(a).toSafeHTML()
+        }">${a.toSafeHTML()}</div>`
+      ).join('')}</div>` +
+    '<input type="text" class="input-field" id="constants-input"' +
+      'placeholder="Type a function (ex: sin)" spellcheck="false">' +
+    '<button class="btn-transparent close"><i class="mdi mdi-close"></i></button>' +
+    '</div>';
 
-constantsMenu.$('.close').onclick = () => constantsMenu.close();
-constantsMenu.$('.input-field').oninput = (/** @type {InputEvent} */ f) => {
-  const input = /** @type {HTMLInputElement} */ (f.target);
-  const search = input.value.toLowerCase().trim();
-  const autocomplete = input.parentElement?.querySelector('.autocomplete');
-  if (!autocomplete) return;
+  constantsMenu.$('.close').onclick = () => constantsMenu.close();
+  constantsMenu.$('.input-field').oninput = (/** @type {InputEvent} */ f) => {
+    const input = /** @type {HTMLInputElement} */ (f.target);
+    const search = input.value.toLowerCase().trim();
+    const autocomplete = input.parentElement?.querySelector('.autocomplete');
+    if (!autocomplete) return;
 
-  CSS.highlights.delete('autocomplete-match');
+    CSS.highlights.delete('autocomplete-match');
 
-  let options = [...autocomplete.querySelectorAll('.autocomplete-opt')];
-  const ranges = [];
-  let firstVisible = null;
+    let options = [...autocomplete.querySelectorAll('.autocomplete-opt')];
+    const ranges = [];
+    let firstVisible = null;
 
-  if (!search) {
+    if (!search) {
+      options.forEach(opt => {
+        opt.hidden = false;
+        opt.removeAttribute('data-selected');
+      });
+      return;
+    }
+
+    options = options.sort((a, b) => a.textContent.length - b.textContent.length);
     options.forEach(opt => {
+      const text = opt.textContent.toLowerCase();
+      const index = text.indexOf(search);
+
+      if (index === -1) { opt.hidden = true; return; }
       opt.hidden = false;
       opt.removeAttribute('data-selected');
+      if (!firstVisible) firstVisible = opt;
+      const textNode = opt.firstChild;
+      if (textNode && textNode.nodeType === Node.TEXT_NODE) {
+        const range = new Range();
+        range.setStart(textNode, index);
+        range.setEnd(textNode, index + search.length);
+        ranges.push(range);
+      }
     });
-    return;
-  }
 
-  options = options.sort((a, b) => a.textContent.length - b.textContent.length);
-  options.forEach(opt => {
-    const text = opt.textContent.toLowerCase();
-    const index = text.indexOf(search);
+    if (ranges.length > 0)
+      CSS.highlights.set('autocomplete-match', new Highlight(...ranges));
+    if (firstVisible) firstVisible.setAttribute('data-selected', '');
+  };
+  constantsMenu.$('.input-field').onkeydown = (/** @type {KeyboardEvent} */ e) => {
+    const input = e.target;
+    const autocomplete = input.parentElement.querySelector('.autocomplete');
+    const options = [...autocomplete.querySelectorAll('.autocomplete-opt:not([hidden])')];
+    const current = options.findIndex(opt => opt.hasAttribute('data-selected'));
+    options[current]?.scrollIntoView({ block: 'nearest' });
 
-    if (index === -1) { opt.hidden = true; return; }
-    opt.hidden = false;
-    opt.removeAttribute('data-selected');
-    if (!firstVisible) firstVisible = opt;
-    const textNode = opt.firstChild;
-    if (textNode && textNode.nodeType === Node.TEXT_NODE) {
-      const range = new Range();
-      range.setStart(textNode, index);
-      range.setEnd(textNode, index + search.length);
-      ranges.push(range);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = options[Math.min(current + 1, options.length - 1)];
+      options.forEach(o => o.removeAttribute('data-selected'));
+      next?.setAttribute('data-selected', '');
+      next?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      const prev = options[Math.max(current - 1, 0)];
+      options.forEach(o => o.removeAttribute('data-selected'));
+      prev?.setAttribute('data-selected', '');
+      prev?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if ($body.contains(constantsMenu)) {
+        requestAnimationFrame(() => {
+          constantsMenu?.close();
+          constantsMenu?.blur();
+        });
+      }
+      buttonCallback(
+        options[current]?.textContent +
+          ((options[current]?.getAttribute('opt-type') ?? '') === 'function' ? '()' : ''),
+          !(((options[current]?.getAttribute('opt-type') ?? '') !== 'function') - 1) - 1
+      );
     }
-  });
-
-  if (ranges.length > 0)
-    CSS.highlights.set('autocomplete-match', new Highlight(...ranges));
-  if (firstVisible) firstVisible.setAttribute('data-selected', '');
-};
-constantsMenu.$('.input-field').onkeydown = (/** @type {KeyboardEvent} */ e) => {
-  const input = e.target;
-  const autocomplete = input.parentElement.querySelector('.autocomplete');
-  const options = [...autocomplete.querySelectorAll('.autocomplete-opt:not([hidden])')];
-  const current = options.findIndex(opt => opt.hasAttribute('data-selected'));
-  options[current]?.scrollIntoView({ block: 'nearest' });
-
-  if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    const next = options[Math.min(current + 1, options.length - 1)];
-    options.forEach(o => o.removeAttribute('data-selected'));
-    next?.setAttribute('data-selected', '');
-    next?.scrollIntoView({ block: 'nearest' });
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    const prev = options[Math.max(current - 1, 0)];
-    options.forEach(o => o.removeAttribute('data-selected'));
-    prev?.setAttribute('data-selected', '');
-    prev?.scrollIntoView({ block: 'nearest' });
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    if ($body.contains(constantsMenu)) {
-      requestAnimationFrame(() => {
-        constantsMenu?.close();
-        constantsMenu?.blur();
-      });
-    }
-    buttonCallback(
-      options[current]?.textContent +
-        ((options[current]?.getAttribute('opt-type') ?? '') === 'function' ? '()' : ''),
-        !(((options[current]?.getAttribute('opt-type') ?? '') !== 'function') - 1) - 1
-    );
-  }
-};
+  };
+}
+updateAllMenu();
 console.debug('Initialized constants menu');
 // #endregion
 // #region - Scope menu
@@ -896,8 +909,6 @@ function updateScopeMenu() {
     const scopes = input.parentElement?.querySelector('.scopes');
     if (!scopes) return;
 
-    CSS.highlights.delete('scope-match');
-
     let options = [...scopes.$$('.scope-item')];
     const ranges = [];
     let firstVisible = null;
@@ -920,25 +931,16 @@ function updateScopeMenu() {
       opt.removeAttribute('data-selected');
       if (!firstVisible) firstVisible = opt;
       const textNode = opt.firstChild;
-      if (textNode && textNode.nodeType === Node.TEXT_NODE) {
-        const range = new Range();
-        range.setStart(textNode, index);
-        range.setEnd(textNode, index + search.length);
-        ranges.push(range);
-      }
+      opt.setAttribute('data-selected', '');
     });
 
-    if (ranges.length > 0)
-      CSS.highlights.set('scope-match', new Highlight(...ranges));
     if (firstVisible) firstVisible.setAttribute('data-selected', '');
   };
   scopeMenu.$('.input-field').onkeydown = (/** @type {KeyboardEvent} */ e) => {
     function hide() {
       if ($body.contains(scopeMenu)) {
-        requestAnimationFrame(() => {
-          scopeMenu?.close();
-          scopeMenu?.blur();
-        });
+        scopeMenu?.close();
+        scopeMenu?.blur();
       }
     }
     const input = e.target;
@@ -1002,7 +1004,7 @@ historyMenu.id = 'history-menu';
 historyMenu.innerHTML =
   '<div class="text">'+
     '<div class="items"></div>'+
-    '<input class="input-field" type="text" id="history-input" placeholder="Type index/input/result in ASCII format (ex: 3+5)" spellcheck="false">'+
+    '<input class="input-field" type="text" id="history-input" placeholder="Type input/result in ASCII format (ex: 3+5)" spellcheck="false">'+
     '<button class="btn-neutral remove"><i class="mdi mdi-trash-can-outline"></i></button>' +
     '<button class="btn-neutral close"><i class="mdi mdi-close"></i></button>' +
   '</div>';
@@ -1028,18 +1030,16 @@ async function updateHistoryMenu() {
     });
     div.setAttribute('data-input', item.input);
     div.setAttribute('data-output', String(parsedOutput));
-    div.setAttribute('name', index);
     entries.append(div);
   });
   historyMenu.$('.input-field').oninput = (/** @type {InputEvent} */ f) => {
     const /** @type {HTMLInputElement} */ input = f.target;
-    const search = input.name.toLowerCase().trim();
+    const search = input.value;
     if (!entries) return;
 
     CSS.highlights.delete('history-entry-match');
 
     let options = [...entries.$$('.entry')];
-    const ranges = [];
     let firstVisible = null;
 
     if (!search) {
@@ -1050,86 +1050,98 @@ async function updateHistoryMenu() {
       return;
     }
 
-    options = options.sort((a, b) => (a.getAttribute('name') ?? '').length - (b.getAttribute('name') ?? '').length);
+    options = options.sort((a, b) => {
+      return a.getAttribute('data-input').concat(' = ', a.getAttribute('data-output')).length
+        - b.getAttribute('data-input').concat(' = ', b.getAttribute('data-output')).length
+    });
     options.forEach(opt => {
-      const text = opt.textContent.toLowerCase();
+      const text = opt.getAttribute('data-input').concat(' = ', opt.getAttribute('data-output')).toLowerCase();
       const index = text.indexOf(search);
 
       if (index === -1) { opt.hidden = true; return; }
       opt.hidden = false;
       opt.removeAttribute('data-selected');
       if (!firstVisible) firstVisible = opt;
-      const textNode = opt.firstChild;
-      if (textNode && textNode.nodeType === Node.TEXT_NODE) {
-        const range = new Range();
-        range.setStart(textNode, index);
-        range.setEnd(textNode, index + search.length);
-        ranges.push(range);
-      }
+      opt.setAttribute('data-selected', '');
     });
 
-    if (ranges.length > 0)
-      CSS.highlights.set('history-entry-match', new Highlight(...ranges));
     if (firstVisible) firstVisible.setAttribute('data-selected', '');
   };
   historyMenu.$('.input-field').onkeydown = (/** @type {KeyboardEvent} */ e) => {
     function hide() {
       if ($body.contains(historyMenu)) {
-        requestAnimationFrame(() => {
-          historyMenu?.close();
-          historyMenu?.blur();
-        });
+        historyMenu?.close();
+        historyMenu?.blur();
       }
     }
     const input = e.target;
     const autocomplete = input.parentElement.querySelector('.items');
-    const options = [...autocomplete.querySelectorAll('.scope-item:not([hidden])')];
-    const current = options.findIndex(opt => opt.hasAttribute('data-selected'));
+    const /** @type {HTMLElement[]} */ options = [...autocomplete.querySelectorAll('.entry:not([hidden])')];
+    const /** @type {number} */ current = options.findIndex(opt => opt.hasAttribute('data-selected'));
     options[current]?.scrollIntoView({ block: 'nearest' });
 
     if (e.key === 'ArrowDown') {
+
       e.preventDefault();
       const next = options[Math.min(current + 1, options.length - 1)];
       options.forEach(o => o.removeAttribute('data-selected'));
       next?.setAttribute('data-selected', '');
       next?.scrollIntoView({ block: 'nearest' });
+
     } else if (e.key === 'ArrowUp') {
+
       e.preventDefault();
       const prev = options[Math.max(current - 1, 0)];
       options.forEach(o => o.removeAttribute('data-selected'));
       prev?.setAttribute('data-selected', '');
       prev?.scrollIntoView({ block: 'nearest' });
+
     } else if (e.key === 'Enter' && !e.ctrlKey && !e.shiftKey) {
+
       if (options[current] === undefined) return;
-      e.preventDefault();
-      hide();
-      buttonCallback(options[current]?.getAttribute('name'));
+      e.preventDefault(); hide();
+      $('calc-input').textContent = options[current].getAttribute('data-input');
+      calcDisplay.evaluate({}, { saveToHistory: false });
+
     } else if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey) {
+
       if (options[current] === undefined) return;
-      e.preventDefault();
-      buttonCallback(options[current]?.getAttribute('name'));
+      e.preventDefault(); hide();
+      try {
+        navigator.clipboard.writeText(options[current].getAttribute('data-input'));
+      } catch (e) { new Toast('Failed to copy input of selected entry:\n'.concat(e.message ?? 'Unknown reason'), 'error'); }
+
     } else if (e.key === 'Enter' && !e.shiftKey && e.ctrlKey) {
+
       if (options[current] === undefined) return;
-      e.preventDefault();
-      hide();
-      buttonCallback(
-        math.format(parser.get(options[current]?.getAttribute('name')))
-      );
+      e.preventDefault(); hide();
+      try {
+        navigator.clipboard.writeText(options[current].getAttribute('data-output'));
+      } catch (e) { new Toast('Failed to copy result of selected entry:\n'.concat(e.message ?? 'Unknown reason'), 'error'); }
+
+    } else if (e.key === 'Enter' && e.shiftKey && e.ctrlKey) {
+
+      if (options[current] === undefined) return;
+      e.preventDefault(); hide();
+      $('calc-input').textContent = options[current].getAttribute('data-output');
     }
   };
 }
 updateHistoryMenu();
-window.updateHistoryMenu = updateHistoryMenu;
+storage.addEventListener('change', e => e.detail.key === 'history' ? updateHistoryMenu() : 0);
+storage.addEventListener('remove', e => e.detail.key === 'history' ? updateHistoryMenu() : 0);
+console.debug('Initialized history menu');
 // #endregion
 
 window.addEventListener('focus', () => $('calc-input').focus());
 document.addEventListener('keydown', async (e) => {
   let keybind = [e.ctrlKey ? 'Ctrl' : '', e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', e.code].filter(Boolean).join('+');
 
-  if (/Alt\+Digit[1234]$/g.test(keybind)) {
-    let digit = keybind.at(-1);
-    let rect = $(`.menus :nth-of-type(${digit})`).getBoundingClientRect();
-    uc.showContextMenu(rect.left, rect.bottom + 8, $(`.menus :nth-of-type(${digit})`).textContent);
+  if (/Alt\+Key[FDHA]$/g.test(keybind)) {
+    let menuEntry = keybind.at(-1);
+    let index = (e => e === 'D' ? 2 : e === 'H' ? 3 : e === 'A' ? 4 : 1)(menuEntry);
+    let rect = $(`.menus :nth-of-type(${index})`).getBoundingClientRect();
+    uc.showContextMenu(rect.left, rect.bottom, $(`.menus :nth-of-type(${index})`).textContent);
     return;
   }
   switch (keybind) {
@@ -1158,41 +1170,42 @@ document.addEventListener('keydown', async (e) => {
       e.preventDefault(); $('calc-input').focus();
       break;
     case 'Alt+Digit0':
-      e.preventDefault(); let rect = $('img').getBoundingClientRect();
-      uc.showContextMenu(rect.left, rect.bottom + 8);
+      e.preventDefault();
+      $('#app-favicon').click();
       break;
     case 'Escape':
-      e.preventDefault(); $$('body > dialog[id$="menu"]').forEach(item => item.close());
+      e.preventDefault(); $$('body > dialog').forEach(item => item.close());
       break;
     case 'Ctrl+Space':
       e.preventDefault(); $('html').toggleAttribute('minimal-mode');
       const isMinimalMode = $('html').hasAttribute('minimal-mode');
-      console.log(isMinimalMode);
-      if (isMinimalMode) {
-        let height = 100;
-        $('html').removeAttribute('minimal-mode');
-        height = parseFloat(calcDisplay.display.style.height)
-          + parseFloat(getComputedStyle(primary.display).height)
-          + parseFloat(getComputedStyle($main).paddingTop)
-          + parseFloat(getComputedStyle($main).paddingBottom);
+      // if (isMinimalMode) {
+        // let height = 100;
+        // let computedStyle = getComputedStyle($main);
+        // $('html').removeAttribute('minimal-mode');
+        // height = parseFloat(calcDisplay.display.style.height)
+        //   + parseFloat(getComputedStyle(primary.display).height)
+        //   + parseFloat(computedStyle.paddingTop)
+        //   + parseFloat(computedStyle.paddingBottom);
 
-        $('html').setAttribute('minimal-mode', '');
-        let dimensions = [uc.minWidth, height];
-        uc.setMinSize(...dimensions);
-        requestAnimationFrame(() => {
-          resizeTo(...dimensions);
-        });
-      } else {
-        setTimeout(() => { uc.setMinSize() }, 100);
-      }
+        // $('html').setAttribute('minimal-mode', '');
+        // let dimensions = [uc.minWidth, height];
+        // uc.setMinSize(...dimensions);
+        // requestAnimationFrame(() => {
+        //   resizeTo(outerWidth, parseInt(calcDisplay.height));
+        // });
+      // }
+      // else {
+        // setTimeout(() => { uc.setMinSize() }, 100);
+      // }
       break;
     default:
       break;
   }
 });
-window.addEventListener('resize', () => {
-  let injectedSS = $('head .__uc_injected_stylesheet');
-  if (innerWidth / innerHeight < 0.65) {
+const resizeCb = () => {
+  let injectedSS = $('head .uc-resize');
+  if (innerWidth / innerHeight < 0.7) {
     if (injectedSS) {
       injectedSS.textContent = 'calc-btns { flex-direction: column; }';
       $$('calc-group').forEach(item => {
@@ -1200,7 +1213,7 @@ window.addEventListener('resize', () => {
       });
     } else {
       let newInjectedSS = $n('style');
-      newInjectedSS.className = '__uc_injected_stylesheet';
+      newInjectedSS.className = 'uc-resize';
       newInjectedSS.textContent = 'calc-btns { flex-direction: column; }';
       $('head').appendChild(newInjectedSS);
     }
@@ -1214,12 +1227,14 @@ window.addEventListener('resize', () => {
       });
     } else {
       let newInjectedSS = $n('style');
-      newInjectedSS.className = '__uc_injected_stylesheet';
+      newInjectedSS.className = 'uc-resize';
       newInjectedSS.textContent = '';
       $('head').appendChild(newInjectedSS);
     }
   }
-});
+}
+window.addEventListener('resize', resizeCb);
+resizeCb(); resizeCb(); $('calc-input').focus();
 
 // setInterval(async () => {
 //   if (calcDisplay.content[0] === '') return;

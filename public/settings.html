@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,21 +8,37 @@
   <link rel="stylesheet" href="assets/style.css">
   <style>
     main {
-      grid-template-columns: 128px 1fr !important;
-      grid-template-rows: 1fr auto !important;
+      grid-template-columns: 1fr !important;
+      grid-template-rows: auto 1fr auto !important;
       gap: 4px !important;
     }
     .groups {
-      display: flex; overflow-y: auto;
-      flex-direction: column;
-      gap: 4px; padding-right: 4px; margin-right: 4px;
+      display: grid; grid-auto-flow: column;
+      overflow-x: auto; gap: 4px;
+      padding-right: 4px; margin-right: 4px;
+      max-width: 400px;
       .group {
         background: var(--button-neutral); padding: 8px 12px;
         position: relative; border-radius: 8px; font-weight: bold;
         text-decoration: none; align-content: center; overflow: hidden;
-        > span { z-index: 1; position: sticky; }
+        border-bottom: 2px solid var(--button-o-neutral);
+        transition: filter 0.3s ease-out;
+        min-width: max-content;
+        &:hover { filter: brightness(1.2); }
+        &:active { transition: none; filter: brightness(0.9); }
         &[selected] {
-          border-left: 2px solid var(--button);
+          border-color: var(--button);
+        }
+      }
+    }
+    @media (max-width: 500px) {
+      .group-item {
+        grid-template-columns: 1fr !important; gap: 4px;
+        justify-items: start;
+        > :nth-child(2) {
+          max-width: calc(100% - 48px);
+          justify-self: start; margin-right: auto;
+          margin-left: 0;
         }
       }
     }
@@ -37,6 +53,10 @@
           display: grid;
           grid-template-columns: 1.5fr 1fr;
           align-items: center;
+          border-top: 2px solid var(--bg-dark-2);
+          border-radius: 12px;
+          padding: 1px 10px;
+          padding-top: 4px;
           .label { display: inline-grid; .desc { opacity: 0.75; font-size: 0.75em; } }
           > input:not([type=checkbox]), > select {
             min-width: 150px;
@@ -47,181 +67,205 @@
     .actions {
       grid-column: 1 / -1;
     }
-
+    .revert {
+      position: relative; overflow: hidden;
+      --v: 100%;
+      background:
+        linear-gradient(
+          to right,
+          transparent var(--v),
+          var(--button-o-dangerous) var(--v),
+          var(--button-o-dangerous) 100%
+        ),
+        linear-gradient(
+          to top,
+          hsl(from var(--button-dangerous) h s calc(l + (10 * var(--mode)))),
+          var(--button-dangerous)
+        ) !important;
+    }
   </style>
 
-  <script>!('uc'in window)?window.uc=Object.assign(Object.create(null),{isNull:!0}):0</script>
+  <script>!('uc'in window)?window.uc=Object.assign(Object.create(null),{isNull:!0}):0;document.querySelector('html').dataset.theme=window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'</script>
 </head>
 <body>
   <header class="global-actions">
     <button class="btn-transparent close" title="Close" onclick="window.close()"><i class="mdi-window-close"></i></button>
     <span class="title">Ultimate Calculator &ndash; Preferences</span>
-    <img id="app-favicon" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3C/svg%3E" alt="TuneFlow">
+    <img id="app-favicon" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3C/svg%3E" alt="UC">
   </header>
   <main>
     <div class="groups"></div>
     <div class="content"></div>
     <div class="loading"><i class="mdi mdi-loading mdi-spin"></i> Loading&mldr;</div>
-    <div class="actions">
+    <div class="actions" hidden>
       <button class="btn-dangerous revert-settings">Revert settings</button>
     </div>
   </main>
+  <div class="context-menu" popover="auto"></div>
 </body>
-<scripts>
-  <script type="module">
-    import { $, $n, o, $$, getSettings, $body, storage, Settings } from './libs/module.js';
-    async function main() {
-      /**
-       * @typedef {{
-       *  label?: string; description?: string; type: 'list';
-       *  values: ({ label: string; value: string })[];
-       *  default: number; id: string;
-       * }} SettingList
-       *
-       * @typedef {{
-       *  label?: string; description?: string; type: 'check';
-       *  default: 0 | 1; id: string;
-       * }} SettingCheck
-       *
-       * @typedef {{
-       *  label?: string; description?: string; type: 'number';
-       *  min: number; max: number; default: number; id: string;
-       * }} SettingNumber
-       *
-       * @typedef {{
-       *  label?: string; type: 'content';
-       *  values: BaseSettingGeneric[];
-       * }} SettingGroup
-       */
-      /**
-       * The union of all possible settings.
-       * @typedef {SettingList | SettingCheck | SettingNumber | SettingGroup} BaseSettingGeneric
-       */
-      /**
-       * The generic mapper.
-       * @template {'list' | 'content' | 'number' | 'check'} T
-       * @typedef {(
-       *  T extends 'list' ? SettingList :
-       *  T extends 'content' ? SettingGroup :
-       *  T extends 'number' ? SettingNumber :
-       *  T extends 'check' ? SettingCheck :
-       *  never
-       * )} BaseSetting
-       */
-      let /** @type {Object<string, BaseSettingGeneric>} */ s = getSettings().html;
-      function createGroupTitle(/** @type {SettingGroup} */ group) {
-        let g = $n('a');
-        g.className = 'group';
-        g.href = `#${group.label.replace(/\s/g, '-').replace(/[^a-z0-9\-_]/gi, '_').toLowerCase()}`
-        // g.innerHTML = `<button class="btn-neutral">${group.label.toSafeHTML()}</button>`;
-        g.textContent = group.label;
-        return g;
-      }
-      async function createGroupContent(/** @type {SettingGroup} */ group, /** @type {string} */ id) {
-        let g = $n('div');
-        g.className = 'group-content';
-        g.id = id;
-        g.append(
-          ...await group.values.mapAsync(async groupItem => createGroupItem(await groupItem))
-        )
-        return g;
-      }
-      function createGroupItem(/** @type {BaseSettingGeneric} */ groupItem) {
-        const id = o.generateUID();
-        let gi = $n('div');
-        gi.className = 'group-item';
-        gi.innerHTML =
-          `<label class="label" for="${id}">`+
-            `<span class="label-text">${(groupItem.label ?? '')}</span>${
-              groupItem.description ? `<span class="desc">${groupItem.description}</span>` : ''
-            }`+
-          `</label>`+
-          (
-            groupItem.type === 'number' ? `<input id="${id}" type="number" min="${groupItem.min ?? 0}" max="${groupItem.max ?? 0}" value="${getSettings().get(groupItem.id) ?? groupItem.default}">` :
-            groupItem.type === 'check' ? `<input id="${id}" type="checkbox">` :
-            groupItem.type === 'list' ? `<select id="${id}">${
-              groupItem.values.map((v, i) => `<option value="${i}">${Object.assign($n('i'),{innerHTML:v.label}).textContent.toSafeHTML()}</option>`).join('')
-            }</select>` : '<i dim>No input</i>'
-          );
-        gi.$('#'+id).onchange = (e) => {
-          getSettings().set(
-            groupItem.id, (
-              groupItem.type === 'number' ? e.target.value :
-              groupItem.type === 'check' ? (!!e.target.checked) :
-              groupItem.type === 'list' ? groupItem.values[e.target.selectedIndex].value : null
-            )
-          )
-        };
-        if (groupItem.type === 'list') {
-          gi.$('#'+id).selectedIndex = groupItem.values.findIndex(a => a.value === getSettings().get(groupItem.id)) ?? groupItem.values[groupItem.default];
-        } if (groupItem.type === 'check') {
-          gi.$('#'+id).checked = getSettings().get(groupItem.id) ?? groupItem.default;
-        }
-        return gi;
-      }
-
-      await Object.values(s).forEachAsync(async group => {
-        $('main .groups').append(createGroupTitle(group));
-        $('main .content').append(await createGroupContent(group,
-          new URL($('main .groups').lastElementChild.href).hash.slice(1)
-        ));
-      });
-
-      window.addEventListener('hashchange', e => {
-        let hash = new URL(e.newURL).hash.slice(1) || new URL($('main .groups').firstElementChild.href).hash.slice(1);
-        $$('main .group-content').forEach(item => item.setAttribute('hidden', ''));
-        ($('main .group-content#' + hash) ?? $('main .group-content')).removeAttribute('hidden');
-
-        $$('main .group').forEach(item => item.removeAttribute('selected'));
-        ($('main .group[href="\\#' + hash + '"]') ?? $('main .group')).setAttribute('selected', '');
-      });
-      window.dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
-      $('.revert-settings').onclick = () => {
-        let msg = 'Are you sure you want to revert all settings to their default values?';
-        let dialog = $n('dialog');
-        dialog.id = 'revert-settings';
-        dialog.innerHTML =
-          '<span class="header">Revert changes</span>'+
-          `<span class="text">${msg}</span>`+
-          '<span class="buttons">'+
-            '<button class="btn-neutral cancel"><i class="mdi mdi-close"></i> Ignore</button>'+
-            '<button class="btn-dangerous revert" title="Hold for 1s to revert settings"><i class="mdi mdi-delete"></i> Revert</button>'+
-          '</span>';
-        $body.append(dialog);
-        dialog.showModal();
-        var int = -1;
-        dialog.$('.cancel').onclick = () => dialog.remove();
-        dialog.$('.revert').onmousedown = (e) => {
-          e.preventDefault();
-          int = setTimeout(async () => {
-            await storage.set('settings', new Settings);
-            getSettings().refresh();
-            location.reload();
-          }, 1000);
-        };
-        dialog.$('.revert').onmouseup = () => {
-          clearTimeout(int);
-        };
-      };
-      document.addEventListener('keydown', e => {
-        let keybind = [e.ctrlKey ? 'Ctrl' : '', e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', e.code].filter(Boolean).join('+');
-
-        switch (keybind) {
-          case 'Ctrl+Tab': case 'Ctrl+PageDown':
-            e.preventDefault();
-            $$('.group')[([...$$('.group')].findIndex(a => a.hasAttribute('selected')) + 1) % 3].click();
-            break;
-          case 'Ctrl+Shift+Tab': case 'Ctrl+PageUp':
-            e.preventDefault();
-            $$('.group')[([...$$('.group')].findIndex(a => a.hasAttribute('selected')) - 1) % 3].click();
-          default:
-            break;
-        }
-      });
+<script type="module">
+  import { $, $n, $$, o, settings, $body } from './libs/module.js';
+  const { m: { mod } } = await import('./libs/module+math.js');
+  async function main() {
+    /**
+     * @typedef {{
+     *  label?: string; description?: string; type: 'list';
+     *  values: ({ label: string; value: string })[];
+     *  default: number; id: string;
+     * }} SettingList
+     *
+     * @typedef {{
+     *  label?: string; description?: string; type: 'check';
+     *  default: 0 | 1; id: string;
+     * }} SettingCheck
+     *
+     * @typedef {{
+     *  label?: string; description?: string; type: 'number';
+     *  min: number; max: number; default: number; id: string;
+     * }} SettingNumber
+     *
+     * @typedef {{
+     *  label?: string; type: 'content';
+     *  values: BaseSettingGeneric[];
+     * }} SettingGroup
+     */
+    /**
+     * The union of all possible settings.
+     * @typedef {SettingList | SettingCheck | SettingNumber | SettingGroup} BaseSettingGeneric
+     */
+    /**
+     * The generic mapper.
+     * @template {'list' | 'content' | 'number' | 'check'} T
+     * @typedef {(
+     *  T extends 'list' ? SettingList :
+     *  T extends 'content' ? SettingGroup :
+     *  T extends 'number' ? SettingNumber :
+     *  T extends 'check' ? SettingCheck :
+     *  never
+     * )} BaseSetting
+     */
+    let /** @type {Object<string, BaseSettingGeneric>} */ s = settings.html;
+    function createGroupTitle(/** @type {SettingGroup} */ group) {
+      let g = $n('a');
+      g.className = 'group';
+      g.href = `#${group.label.replace(/\s/g, '-').replace(/[^a-z0-9\-_]/gi, '_').toLowerCase()}`
+      // g.innerHTML = `<button class="btn-neutral">${group.label.toSafeHTML()}</button>`;
+      g.textContent = group.label;
+      return g;
     }
-    setTimeout(() => {
-      main();
-    }, 100);
-  </script>
-</scripts>
+    async function createGroupContent(/** @type {SettingGroup} */ group, /** @type {string} */ id) {
+      let g = $n('div');
+      g.className = 'group-content';
+      g.id = id;
+      g.append(
+        ...await group.values.mapAsync(async groupItem => createGroupItem(await groupItem))
+      )
+      return g;
+    }
+    function createGroupItem(/** @type {BaseSettingGeneric} */ groupItem) {
+      const id = o.generateUID();
+      let gi = $n('div');
+      gi.className = 'group-item';
+      gi.innerHTML =
+        `<label class="label" for="${id}">`+
+          `<span class="label-text">${(groupItem.label ?? '')}</span>${
+            groupItem.description ? `<span class="desc">${groupItem.description}</span>` : ''
+          }`+
+        `</label>`+
+        (
+          groupItem.type === 'number' ? `<input id="${id}" type="number" min="${groupItem.min ?? 0}" max="${groupItem.max ?? 0}" value="${settings.get(groupItem.id) ?? groupItem.default}">` :
+          groupItem.type === 'check' ? `<input id="${id}" type="checkbox">` :
+          groupItem.type === 'list' ? `<select id="${id}">${
+            groupItem.values.map((v, i) => `<option value="${i}">${v.label.toSafeHTML()}</option>`).join('')
+          }</select>` : '<i dim>No input</i>'
+        );
+      gi.$('#'+id).addEventListener('change', async (e) => {
+        settings.set(
+          groupItem.id, (
+            groupItem.type === 'number' ? e.target.value :
+            groupItem.type === 'check' ? (!!e.target.checked) :
+            groupItem.type === 'list' ? groupItem.values[e.target.selectedIndex].value : null
+          )
+        );
+        await settings.save(); settings.refresh(); await settings.apply();
+      });
+      if (groupItem.type === 'list') {
+        gi.$('#'+id).selectedIndex = ((e, f) => e === -1 ? f : e)(groupItem.values.findIndex(a => a.value === settings.get(groupItem.id)), groupItem.values[groupItem.default]);
+      } if (groupItem.type === 'check') {
+        gi.$('#'+id).checked = settings.get(groupItem.id) ?? groupItem.default;
+      }
+      return gi;
+    }
+
+    await Object.values(s).forEachAsync(async group => {
+      $('main .groups').append(createGroupTitle(group));
+      $('main .content').append(await createGroupContent(group,
+        new URL($('main .groups').lastElementChild.href).hash.slice(1)
+      ));
+    });
+
+    window.addEventListener('hashchange', e => {
+      let hash = new URL(e.newURL).hash.slice(1) || new URL($('main .groups').firstElementChild.href).hash.slice(1);
+      $$('main .group-content').forEach(item => item.setAttribute('hidden', ''));
+      ($('main .group-content#' + hash) ?? $('main .group-content')).removeAttribute('hidden');
+
+      $$('main .group').forEach(item => item.removeAttribute('selected'));
+      ($('main .group[href="\\#' + hash + '"]') ?? $('main .group')).setAttribute('selected', '');
+    });
+    window.dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+    $('.revert-settings').onclick = () => {
+      let msg = 'Are you sure you want to revert all settings to their default values?';
+      let dialog = $n('dialog');
+      dialog.id = 'revert-settings';
+      dialog.innerHTML =
+        '<span class="header">Revert changes</span>'+
+        `<span class="text">${msg}</span>`+
+        '<span class="buttons">'+
+          '<button class="btn-neutral cancel"><i class="mdi mdi-close"></i> Ignore</button>'+
+          '<button class="btn-dangerous revert" title="Hold for 1s to revert settings"><i class="mdi mdi-delete"></i> Revert</button>'+
+        '</span>';
+      $body.append(dialog);
+      dialog.showModal();
+      var int = -1;
+      let interval = -1;
+      dialog.$('.cancel').onclick = () => dialog.remove();
+      dialog.$('.revert').onpointerdown = (e) => {
+        e.preventDefault();
+        let after1s = performance.now() + 1000;
+        interval = setInterval(() => {
+          if (after1s < performance.now()) clearInterval(interval);
+          $('.revert').style = '--v: '.concat((after1s - performance.now()) / 10, '%');
+        }, 30);
+        int = setTimeout(async () => {
+          settings.reset();
+          await settings.save();
+          location.reload();
+        }, 1000);
+      };
+      dialog.$('.revert').onpointerup = () => {
+        clearInterval(interval);
+        clearTimeout(int);
+        $('.revert').style = '';
+      };
+    };
+    document.addEventListener('keydown', e => {
+      let keybind = [e.ctrlKey ? 'Ctrl' : '', e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', e.code].filter(Boolean).join('+');
+      const groups = $$('.group');
+
+      switch (keybind) {
+        case 'Ctrl+BracketRight':
+          e.preventDefault();
+          groups[mod(([...groups].findIndex(a => a.hasAttribute('selected')) + 1), groups.length)].click();
+          break;
+        case 'Ctrl+BracketLeft':
+          e.preventDefault();
+          groups[mod(([...groups].findIndex(a => a.hasAttribute('selected')) - 1), groups.length)].click();
+        default:
+          break;
+      }
+    });
+    $('.actions').hidden = false;
+  }
+  main();
+</script>
 </html>

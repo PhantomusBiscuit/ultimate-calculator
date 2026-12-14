@@ -96,14 +96,14 @@ const {
   dialog,
   MenuItem,
   nativeImage,
-  webFrameMain,
-  webContents,
+  WebContentsView
 } = require('electron');
 const { lookup } = require('mime-types');
-const path = require('path');
+const { extname, join } = require('path');
 const { platform } = require('process');
 const { version } = require('./package.json');
 const { autoUpdater } = require('electron-updater');
+const { release } = require('os');
 autoUpdater.allowPrerelease = false;
 autoUpdater.autoDownload = false;
 
@@ -123,9 +123,12 @@ protocol.registerSchemesAsPrivileged([
 const serveFile = filePath => {
   try {
     const data = readFileSync(filePath);
-    const ext = path.extname(filePath).toLowerCase();
+    const ext = extname(filePath).toLowerCase();
     return new Response(data, {
-      headers: { 'Content-Type': lookup(ext) || 'application/octet-stream', /* only for developing */ 'Cache-Control': 'no-cache' },
+      headers: {
+        'Content-Type': lookup(ext) || 'application/octet-stream',
+        /* only for developing */ 'Cache-Control': 'no-cache',
+      },
     });
   } catch {
     return new Response(null, { status: 404 });
@@ -163,12 +166,8 @@ app.whenReady().then(() => {
   protocol.handle('uc', async request => {
     const url = new URL(request.url);
     switch (url.hostname) {
-      case 'public':
-        return serveFile(path.join(__dirname, 'public', url.pathname));
-      case 'local':
-        return serveFile(path.join(__dirname, url.pathname));
-      case 'libs':
-        return serveFile(path.join(__dirname, 'public', 'libs', url.pathname));
+      case 'file':
+        return serveFile(join(__dirname, url.pathname));
       case 'other': {
         switch (url.pathname) {
           case '/uc-version':
@@ -226,12 +225,12 @@ app.whenReady().then(() => {
 const /** @type {Electron.BrowserWindowConstructorOptions} */ presetWindow = {
   width: 750, height: 600,
   // resizable: false,
-  minWidth: 750, minHeight: 600,
+  // minWidth: 750, minHeight: 600,
   fullscreenable: false,
   frame: true, center: true,
   roundedCorners: false,
   backgroundColor: '#000000',
-  hasShadow: true, icon: nativeImage.createFromPath(path.join(__dirname, 'favicon.svg')),
+  hasShadow: true, icon: nativeImage.createFromPath(join(__dirname, 'favicon.svg')),
   titleBarStyle: 'hidden',
   ...(
     process.platform !== 'darwin' ? {
@@ -244,19 +243,85 @@ const /** @type {Electron.BrowserWindowConstructorOptions} */ presetWindow = {
   ),
   // transparent: true,
   webPreferences: {
-    preload: path.join(__dirname, 'preload.js'),
+    preload: join(__dirname, 'preload.js'),
     contextIsolation: true,
     nodeIntegration: false,
     // devTools: false,
     backgroundThrottling: true,
-    sandbox: false,
     webgl: true,
   },
 };
 function createWindow(url) {
+  console.debug('create window with url:', url);
   const win = new BrowserWindow(presetWindow);
-  win.loadURL(url ?? 'uc://public/index.html');
+  win.loadURL(url ?? 'uc://file/public/index.html');
   globalWin = win;
+
+  const /** @type {Map<Number, Electron.WebContentsView>} */ browserViews = new Map();
+  ipcMain.handle('open-browser-view', function(event, url, options) {
+    if (arguments.length < 3)
+      throw new TypeError('Failed to construct a web view: 2 arguments required, but only '.concat(arguments.length - 1, ' present'));
+    if (!Object.hasOwn(options, 'x') && !Object.hasOwn(options, 'y') && !Object.hasOwn(options, 'width') && !Object.hasOwn(options, 'height'))
+      throw new TypeError('Failed to construct a web view: Some options are missing');
+
+    const localWin = BrowserWindow.fromWebContents(event.sender);
+    if (!localWin) return;
+
+    // Create the safe browser view
+    const view = new WebContentsView({
+      webPreferences: {
+        sandbox: true,
+        nodeIntegration: false,
+        contextIsolation: true,
+        devTools: false,
+      }
+    });
+
+    // Add to window and position it
+    localWin.contentView.addChildView(view);
+    view.setBounds(options);
+
+    // Load the URL (e.g., github.com)
+    view.webContents.loadURL(url);
+
+    browserViews.set(view.webContents.id, view);
+    return {
+      bounds: {
+        x: options.x, y: options.y,
+        width: options.width, height: options.height,
+        [Symbol.toStringTag]: 'Rectangle',
+      }, url, id: view.webContents.id
+    };
+  });
+  ipcMain.on('browser-view-settings', (_, fn, args, id) => {
+    const view = browserViews.get(id);
+    if (!view)
+      throw new TypeError('BrowserView<'.concat(id, '> is not present'));
+    switch (fn) {
+      case 'loadURL':
+        view.webContents.loadURL(args[0]);
+        break;
+      case 'reload':
+        view.webContents.reload();
+        break;
+      case 'x': view.setBounds({ ...view.getBounds(), x: Math.floor(args[0]) }); break;
+      case 'y': view.setBounds({ ...view.getBounds(), y: Math.floor(args[0]) }); break;
+      case 'width': view.setBounds({ ...view.getBounds(), width: Math.floor(args[0]) }); break;
+      case 'height': view.setBounds({ ...view.getBounds(), height: Math.floor(args[0]) }); break;
+      case 'destroy': view.webContents.close(); break;
+      default: break;
+    }
+  });
+  ipcMain.handle('browser-view-settings-handle', (_, fn, __, id) => {
+    const view = browserViews.get('id');
+    if (!view)
+      throw new TypeError('BrowserView<'.concat(id, '> is not present'));
+    switch (fn) {
+      case 'zoom':
+        return view.webContents.getZoomFactor();
+      default: break;
+    }
+  })
 
   ipcMain.on('window', (_, action, ...args) => {
     switch (action) {
@@ -284,18 +349,13 @@ function createWindow(url) {
       case 'openNewFunctionPreviewWindow':
         functionPreviewWindow(args[0]);
         break;
-      case 'setMinSize': {
-        let localWin = BrowserWindow.fromWebContents(
-          webContents.fromFrame(webFrameMain.fromFrameToken(_.senderFrame.processId, _.senderFrame.frameToken))
-        );
-        if (!localWin) return console.warn('Queried window is not present or undefined / null.');
+      // case 'setMinSize': {
+      //   let localWin = BrowserWindow.fromWebContents(_.sender);
+      //   if (!localWin) return console.warn('Queried window is not present or undefined / null.');
 
-        localWin.setMinimumSize(0, 0);
-        const [currentW, currentH] = localWin.getSize();
-        localWin.setSize(Math.max(currentW, args[0].x), Math.max(currentH, args[0].y));
-        localWin.setMinimumSize(args[0].x, args[0].y);
-        break;
-      }
+      //   localWin.setMinimumSize(args[0].x, args[0].y);
+      //   break;
+      // }
       case 'zoom':
         win.webContents.setZoomLevel(
           win.webContents.getZoomLevel() +
@@ -306,9 +366,7 @@ function createWindow(url) {
         win.webContents.reloadIgnoringCache();
         break;
       case 'changeColorOfOverlay':
-        let localWin = BrowserWindow.fromWebContents(
-          webContents.fromFrame(webFrameMain.fromFrameToken(_.senderFrame.processId, _.senderFrame.frameToken))
-        );
+        let localWin = BrowserWindow.fromWebContents(_.sender);
         if (!localWin) return console.warn('Queried window is not present or undefined / null.');
 
         localWin.setTitleBarOverlay({
@@ -317,6 +375,11 @@ function createWindow(url) {
           height: parseFloat(args[0]?.height) || 32,
         });
         break;
+      case 'removeAllViews':
+        for (const item of browserViews) {
+          item[1].webContents.close(); browserViews.delete(item[0]);
+        };
+        break;
       default:
         break;
     }
@@ -324,7 +387,7 @@ function createWindow(url) {
   function helpWindow(fn) {
     newWindow(
       { maximizable: false, minimizable: true },
-      `uc://public/help.html?function=${encodeURIComponent(fn)}`
+      `uc://file/public/help.html?function=${encodeURIComponent(fn)}`
     );
   }
   /**
@@ -333,7 +396,7 @@ function createWindow(url) {
   function functionPreviewWindow(fn) {
     newWindow(
       { maximizable: true, minimizable: true },
-      `uc://public/function-preview.html?function=${encodeURIComponent(String(fn))}`
+      `uc://file/public/function-preview.html?function=${encodeURIComponent(String(fn))}`
     );
   }
   /**
@@ -344,8 +407,8 @@ function createWindow(url) {
     const subwin = new BrowserWindow({
       ...presetWindow,
       width: 500, height: 600,
-      minWidth: 500, minHeight: 600,
-      resizable: true, icon: path.join(__dirname, 'favicon.svg'),
+      // minWidth: 500, minHeight: 600,
+      resizable: true, icon: join(__dirname, 'favicon.svg'),
       ...options,
       webPreferences: {
         ...presetWindow.webPreferences, additionalArguments: ['--opened-by-parent'],
@@ -368,15 +431,15 @@ function createWindow(url) {
     console.log({ _, key });
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: key });
   });
-  ipcMain.handle('exec', (_, command) => {
-    /**
-     * Consider **not** using `uc.exec` in the renderer process for security reasons.
-     * This is only for development purposes.
-     */
-    console.warn('Consider %cnot%c using `uc.exec` in the renderer process for security reasons.\
-    This is only for development purposes.', 'font-weight: bold; font-style: italic;', '');
-    return eval(command);
-  });
+  // ipcMain.handle('exec', async (_, command) => {
+  //   /**
+  //    * Consider **not** using `uc.exec` in the renderer process for security reasons.
+  //    * This is only for development purposes.
+  //    */
+  //   console.warn('Consider %cnot%c using `uc.exec` in the renderer process for security reasons.\n'+
+  //     'This is only for development purposes.', 'font-weight: bold; font-style: italic;', '');
+  //   return await eval(command);
+  // });
 
   ipcMain.handle('handle-window', async (_, action, ...args) => {
     switch (action) {
@@ -396,6 +459,26 @@ function createWindow(url) {
       case 'screenshot':
         let path = await saveScreenshot(args[0], `Code screenshot at ${new Date().toISOString()}.png`);
         return path;
+      case 'getAllViews':
+        return [...browserViews].map(([id, view]) => ({
+          id,
+          url: view.webContents.getURL(),
+          title: view.webContents.getTitle(),
+          bounds: view.getBounds(),
+          isLoading: view.webContents.isLoading(),
+          isDestroyed: view.webContents.isDestroyed(),
+        }));
+      case 'getSystemInfo':
+        let distro = null; let kernel = release();
+        try {
+          const content = readFileSync('/etc/os-release', 'utf8');
+          distro = content.match(/^ID=(.+)$/m)?.[1]?.replace(/"/g, '') ?? null;
+        } catch {}
+
+        return {
+          distro, kernel
+        };
+      case 'uptime': return Date.now() - process.uptime();
       default:
         break;
     }
@@ -404,7 +487,7 @@ function createWindow(url) {
     const win = BrowserWindow.getFocusedWindow();
     const result = await dialog.showSaveDialog(win, {
       title: 'Save Screenshot',
-      defaultPath: path.join(process.env.HOME || process.env.USERPROFILE, 'Pictures', defaultName),
+      defaultPath: join(process.env.HOME || process.env.USERPROFILE, 'Pictures', defaultName),
       filters: [{ name: 'PNG Image', extensions: ['png'] }],
     });
     if (!result.canceled && result.filePath) {
@@ -441,7 +524,7 @@ function createWindow(url) {
         { type: 'separator' },
         { label: 'Reload', accelerator: 'CmdOrCtrl+R', role: 'reload' },
         { label: 'Force reload', accelerator: 'CmdOrCtrl+Shift+R', role: 'forceReload' },
-        { label: 'Preferences', click: () => newWindow({}, 'uc://public/settings.html'), accelerator: 'CmdOrCtrl+,' },
+        { label: 'Preferences', click: () => newWindow({}, 'uc://file/public/settings.html'), accelerator: 'CmdOrCtrl+,' },
         { type: 'separator' },
         { label: 'Quit', accelerator: 'CmdOrCtrl+Q', role: 'close' },
       ],
@@ -454,17 +537,29 @@ function createWindow(url) {
     {
       label: 'About',
       submenu: [
-        { label: 'Manual', click: () => newWindow({}, 'uc://public/manual.html'), accelerator: 'Shift+F1' },
+        { label: 'Manual', click: () => newWindow({}, 'uc://file/public/manual.html'), accelerator: 'Shift+F1' },
         { get label() { return 'Version: ' + version }, enabled: false },
         { type: 'separator' },
-        { label: 'About this app', click: () => newWindow({}, 'uc://local/index.html'), accelerator: 'CmdOrCtrl+F1' },
+        { label: 'About this app', click: () => newWindow({}, 'uc://file/index.html'), accelerator: 'CmdOrCtrl+F1' },
       ],
     },
   ];
   let menu = Menu.buildFromTemplate(template);
 
-  // TODO: strcutured clone
-  let otherMenu = (template);
+  const serialize = function(obj) {
+    const structured = Object.entries(obj).map(([key, value]) => {
+      return [
+        key,
+        typeof value === 'function'
+          ? value
+          : typeof value === 'object' && value !== null
+            ? serialize(value)
+            : structuredClone(value),
+      ];
+    });
+    return Array.isArray(obj) ? structured.map(a => a[1]) : Object.fromEntries(structured);
+  };
+  let otherMenu = serialize(template);
   delete otherMenu.find(a => a.label === 'Help');
   otherMenu = Menu.buildFromTemplate(otherMenu);
 
@@ -499,10 +594,6 @@ function createWindow(url) {
         break;
     }
   });
-  // TODO
-  // win.webContents.on('context-menu', (_, params) => {
-  //   let obj = JSON.parse(params.altText);
-  // });
 
   win.on('always-on-top-changed', sendWindowStateCallback);
 
@@ -577,11 +668,11 @@ function createWindow(url) {
 //     webPreferences: {
 //       nodeIntegration: false,
 //       contextIsolation: true,
-//       preload: path.join(__dirname, 'preload.js')
+//       preload: join(__dirname, 'preload.js')
 //     },
 //   });
 
-//   win.loadURL(options?.file ?? 'uc://public/index.html');
+//   win.loadURL(options?.file ?? 'uc://file/public/index.html');
 
 //   const windowId = win.id;
 //   windows.set(windowId, win);
@@ -621,5 +712,6 @@ function createWindow(url) {
 
 } catch (e) {
   console.error(e);
+  app.exit(1);
   process.exit(1);
 }
