@@ -1,21 +1,21 @@
 {
-  "name": "My PWA",
+  "name": "Ultimate Calculator",
   "display": "standalone",
   "categories": ["utilities"],
-  "description": "An electron-based ultimate calculator for arithmetic and algebraic functions.",
+  "description": "An ultimate calculator for arithmetic and algebraic functions.",
   "icons": [
     {
-      "src": "../favicon.png",
+      "src": "./favicon.png",
       "type": "image/png",
       "sizes": "256x256"
     },
     {
-      "src": "../favicon.svg",
+      "src": "./favicon.svg",
       "type": "image/svg+xml",
       "sizes": "256x256"
     },
     {
-      "src": "../favicon.ico",
+      "src": "./favicon.ico",
       "type": "image/vnd.microsoft.icon",
       "sizes": "256x256"
     }
@@ -23,7 +23,7 @@
   "orientation": "any",
   "screenshots": [
     {
-      "src": "public/assets/hero-image.png",
+      "src": "./public/assets/hero-image.png",
       "sizes": "770x435",
       "type": "image/png",
       "form_factor": "wide",
@@ -33,11 +33,11 @@
   "shortcuts": [
     {
       "name": "Settings",
-      "url": "public/settings.html"
+      "url": "./public/settings.html"
     },
     {
       "name": "Manual",
-      "url": "public/manual.html"
+      "url": "./public/manual.html"
     }
   ]
 }
