@@ -309,7 +309,7 @@ const o = {
         const marker = $n('span');
         marker.className = 'marker';
         marker.innerHTML = item.checked
-          ? '<i class="mdi mdi-checkbox-marked"></i>'
+          ? '<i class="mdi mdi-checkbox-marked-outline"></i>'
           : '<i class="mdi mdi-checkbox-blank-outline"></i>';
         marker.style.minWidth = '1.1em';
         marker.style.textAlign = 'center';
@@ -324,6 +324,7 @@ const o = {
 
       if (item.accelerator) {
         const acc = Object.assign($n('span'), { className: 'accelerator shortcut' });
+        acc.title = (item.accelerator ?? []).join(' + ');
         let subElements = [];
         item.accelerator?.forEach?.(shortcut => {
           let subEl = $n('div');
@@ -333,7 +334,6 @@ const o = {
           subElements.push(subEl);
         });
         acc.innerHTML = subElements.map(a => a.outerHTML).join('\n');;
-        console.log(acc);
 
         row.append(acc);
       }
@@ -391,7 +391,16 @@ const o = {
       if (enabled) {
         row.addEventListener('click', () => {
           if (item.type === 'checkbox' || item.type === 'radio') item.checked = !item.checked;
-          item.click?.(item);
+          if (item.role) {
+            switch (item.role) {
+              case 'cut': document.execCommand('cut'); break;
+              case 'copy': document.execCommand('copy'); break;
+              case 'paste': document.execCommand('paste'); break;
+              case 'reload': case 'forceReload': location.reload(); break;
+              case 'close': case 'quit': window.close(); break;
+              default: break;
+            }
+          } else item.click?.(item);
 
           if (!item.submenu || (!!item.type && item.type !== 'submenu')) closeAll();
         });
@@ -444,6 +453,7 @@ const o = {
   async sleep(time = 0) { return await new Promise(r => setTimeout(r, time)); },
 };
 const codeStyle = 'background-color: canvas; padding: 1.5px 6px; border-radius: 4px';
+console.debug('Starting %cmodule.js%c', codeStyle, '');
 const /** @type {Array<{ label: ContextMenuItemName; submenu: any[] }>} */ menu = [
   {
     label: 'File',
@@ -503,7 +513,6 @@ try {
     document.querySelector('main').style.paddingTop = 'auto';
   }
   if (!('queryLocalFonts' in window)) {
-    console.log(window.queryLocalFonts);
     window.queryLocalFonts = async () => [];
   };
   Object.defineProperty(window, 'legacyUC', {
@@ -523,7 +532,7 @@ try {
         minWidth: 0,
         minimize: async function() { console.warn('Cannot minimize') },
         onWindowState: async function() {},
-        openNewWindow: async function(loc) {
+        _openNewWindow: async function(loc) {
           let parentFrame = $n('section');
           let frame = $n('iframe');
 
@@ -610,7 +619,10 @@ try {
             handle.style.cursor = 'grab';
           });
         },
-        openNewFunctionPreviewWindow: function(fn) { this.openNewWindow(`./function-preview.html?function=${encodeURIComponent(String(fn))}`) },
+        openNewWindow: async function(loc) {
+          return window.open(loc);
+        },
+        openNewFunctionPreviewWindow: function(fn) { return this.openNewWindow(`./function-preview.html?function=${encodeURIComponent(String(fn))}`) },
         pid: function() { return 0 },
         screenshot: async function() {
           async function downloadExternalFile(url, filename) {
@@ -675,10 +687,10 @@ try {
         appUptime: function() {
           return performance.now();
         },
-        updateHelp: async function() {
+        updateHelp: async function(v) {
           let m = menu.find(a => a.label === 'Help');
           if (!m) return;
-          m.submenu = getHelpMenuItems();
+          m.submenu = v;
           return;
         },
         version,
@@ -1472,20 +1484,29 @@ class Toast {
       `<img src="${icon.toSafeHTML()}" alt="Icon" class="icon">`+
       `<div class="title">${text.toSafeHTML()}</div>`+
       '<div class="actions">'+
-        '<button class="btn-transparent close" title="Hold [^] to close all toasts">'+
-          '<i class="mdi-close"></i>'+
-          '<span class="text">Close</span>'+
+        '<button class="btn-transparent close-all" title="Close all">'+
+          '<i class="mdi mdi-close-box-multiple-outline"></i>'+
         '</button>'+
-        '<button class="btn-transparent copy">'+
-          '<i class="mdi-content-copy"></i>'+
-          '<span class="text">Copy</span>'+
+        '<button class="btn-transparent close" title="Close">'+
+          '<i class="mdi mdi-close"></i>'+
+        '</button>'+
+        '<button class="btn-transparent copy" title="Copy">'+
+          '<i class="mdi mdi-content-copy"></i>'+
         '</button>'+
       '</div>';
     toast.className = 'toast toast-'.concat(type);
 
     toast.$('.close').onclick = e => {
-      if (e.ctrlKey) $$('.toast').forEach(item => item.remove());
-      else toast.remove();
+      toast.remove();
+    };
+    toast.$('.close-all').onclick = e => {
+      for (const item of toasts.children) {
+        item.classList.add('removing');
+        item.addEventListener('animationend', () => {
+          item.remove();
+          removed = true;
+        });
+      }
     };
     toast.$('.copy').onclick = async () => {
       try {
@@ -1839,6 +1860,7 @@ if (!location.pathname.includes('index.html') && location.hash === '#embed') {
   });
 }
 
+console.debug('Finished %cmodule.js%c', codeStyle, '');
 export {
   codeStyle, storage, message,
   $body, $main, $, $$, $n, lastCursorNode,

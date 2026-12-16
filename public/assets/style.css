@@ -892,7 +892,10 @@ dialog#history-menu {
         background: var(--bg-dark); padding: 4px 12px;
         text-align-last: left; border-radius: 12px; display: grid;
         gap: 6px; overflow-x: auto; overflow-y: clip;
-        .key { font-size: 0.875em; font-family: var(--font-mono); }
+        .key {
+          font-size: 0.875em; font-family: var(--font-mono);
+          &::before { content: /*mdi-greater-than*/'\F096D'; font-family: mdi; padding-right: 8px; }
+        }
         .value { font-size: 1.1em; }
         .value > calc { text-align: end; }
         &[data-selected] {
@@ -956,10 +959,11 @@ dialog#result-types-dialog {
   .item {
     background: none; gap: 6px;
     font-size: 1em; align-items: center;
-    padding: 4px 16px; user-select: none;
+    padding: 4px 8px; user-select: none;
     cursor: pointer; border: none; text-align: left;
     color: var(--text); font-weight: 400;
-    border-radius: 0 !important;
+    border-radius: 12px !important;
+    margin: 0 4px;
 
     &:hover:not(:disabled), &:focus { background: var(--bg-dark-2); }
     &:active:not(:disabled) { background: var(--bg); }
@@ -1225,6 +1229,9 @@ html:not([minimal-mode]) .calc-display {
       display: inline-block; overflow: auto;
       white-space: pre;
       overflow-wrap: anywhere; text-wrap: wrap;
+      padding-bottom: 0.75lh;
+      padding-top: 0.16lh; /* 1/6 lh */
+      max-height: 5lh;
       border: none; outline: none;
       border-bottom: 2px solid var(--button-o-neutral);
       &:focus { border-bottom-color: var(--button); }
@@ -1239,9 +1246,11 @@ html:not([minimal-mode]) .calc-display {
     calc-res {
       font-size: 1em;
       display: inline-flex; /* display: block; */
+      padding: 8px 0;
       padding-right: calc(3em * 0.7 + 8px);
-      position: relative; overflow: hidden;
-      min-height: 4lh; max-height: 8lh;
+      position: relative; overflow: auto;
+      /* min-height: 4lh; */ max-height: 8lh;
+      scrollbar-gutter: stable;
       &::after, .result-types-btn {
         position: absolute; top: 0; right: 0;
         width: 3em; height: 100%; border-radius: 0;
@@ -1275,7 +1284,7 @@ html:not([minimal-mode]) .calc-display {
       } */
       .result {
         font-size: 1.1em; margin: auto;
-        margin-right: 1em; overflow: auto;
+        margin-right: 0; overflow: auto;
         cursor: pointer; user-select: none;
         height: min-content;
         * { display: inline-block; height: min-content; }
@@ -1298,17 +1307,13 @@ calc {
   > * { margin: auto 0; text-wrap-mode: nowrap; }
 }
 calc-func {
-  &::before {
-    content: attr(calc-type); color: var(--calc-function);
-  }
   & {
     position: relative; display: inline-grid !important;
     grid-template-columns: auto;
     grid-auto-flow: column;
-    align-items: center; border-radius: 6px;
+    align-items: center; /* border-radius: 6px; */
   }
   > calc-op { margin: 0; }
-  .func-name { zoom: 0.001; }
 }
 calc-f {
   > i.mdi {
@@ -1316,11 +1321,11 @@ calc-f {
   }
 }
 calc-undef {
-  &::before { content: '<undefined>'; }
+  &::before { content: 'undefined'; }
   opacity: 0.5; font-style: italic;
 }
 calc-null {
-  &::before { content: '<null>'; }
+  &::before { content: 'null'; }
   opacity: 0.5; font-style: italic;
 }
 /* calc-frac {
@@ -1543,7 +1548,7 @@ calc-error {
   margin: 4px;
   border-radius: 6px; padding: 2px 8px;
   display: grid; grid-template-columns: auto 1fr;
-  max-height: calc(100% - 16px);
+  max-height: calc(2lh + 8px);
   span {
     display: -webkit-box; -webkit-box-orient: vertical;
     line-clamp: 2; -webkit-line-clamp: 2;
@@ -1666,7 +1671,7 @@ calc-alert {
     align-items: center;
     gap: 12px;
     padding: 12px 16px;
-    border-radius: 999px; /* Pill shape */
+    border-radius: 24px;
     background: var(--bg-dark);
     border: 2px solid transparent;
     box-shadow: 0 8px 24px rgba(0,0,0,0.4);
@@ -1715,7 +1720,7 @@ calc-alert {
       position: absolute;
       inset: 0;
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr 1fr 1fr;
       align-items: center;
       justify-content: center;
       background: var(--backdrop);
@@ -1761,6 +1766,7 @@ unicode {
   &[cp='13']::before { content: '\\R'; }
   &[cp='92']::before { content: '\\\\'; }
 }
+/* TODO: turn section.iframe-section to dialog for better mobile use */
 .iframe-section {
   position: fixed;
   top: 48px; left: 16px;

@@ -19,7 +19,7 @@
   <script type="module" src="./libs/module+math.js"></script>
   <script>!('uc'in window)?window.uc=Object.assign(Object.create(null),{isNull:!0}):0;document.querySelector('html').dataset.theme=window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'</script>
 
-  <script src="./libs/module.js" type="module"></script>
+  <!-- <script src="./libs/module.js" type="module"></script> -->
   <script src="./script.js" type="module"></script>
 
   <style>
@@ -46,144 +46,7 @@
       flex: 0; font-variant-numeric: tabular-nums slashed-zero;
     }
   </style>
-  <script type="module">
-    import { $, o, Toast } from './libs/module.js';
-
-    window.addEventListener('error', e =>
-      new Toast('An error has occured.\n' + e.error.message, 'error', 'assets/icons/error.svg')
-    );
-    window.addEventListener('unhandledrejection', e =>
-      new Toast('An error has occured.\n' + e.reason.message, 'error', 'assets/icons/error.svg')
-    );
-    const maximizeBtn = document.querySelector('.global-actions .maximize [class^=mdi]');
-    const alwaysOnTopBtn = document.querySelector('.global-actions .keep-above');
-
-    document.querySelector('.global-actions .keep-above').onclick = () => uc?.toggleKeepOnTop?.();
-    uc?.onWindowState?.(state => {
-      alwaysOnTopBtn.setAttribute('data-on', `${state?.isAlwaysOnTop ?? false}`);
-      maximizeBtn.className = state?.isMaximized ? 'mdi-window-restore' : 'mdi-window-maximize';
-      maximizeBtn.setAttribute('data-on', state.isFullScreen);
-    });
-    uc?.isAlwaysOnTop?.()?.then(state => {
-      alwaysOnTopBtn.setAttribute('data-on', `${state ?? false}`);
-    });
-    uc?.isMaximized?.()?.then(state => {
-      maximizeBtn.className = state ? 'mdi-window-restore' : 'mdi-window-maximize';
-    });
-    const debugMenu = document.querySelector('.debug-status');
-    const refreshRate = CSS.Hz(30);
-    let fps = NaN;
-    const times = [];
-
-    window.addEventListener('keydown', async e => {
-      if (e.key === 'F10' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        e.preventDefault();
-        debugMenu.toggleAttribute('hidden');
-      }
-      if (e.key === 'F10' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        e.preventDefault();
-        await navigator.clipboard.writeText(
-          $('.key-value-pairs').textContent.split('\n').map(a => a.trim()).join('\n').trim()
-        );
-        new Toast('Copied debug info successfully', 'success', 'assets/icons/success.svg');
-      }
-    });
-
-    async function loop() {
-      let start = performance.now();
-      requestAnimationFrame(() => {
-        fps = 1000 / (performance.now() - start);
-      });
-      requestAnimationFrame(loop);
-    }
-    loop();
-
-    const versions = uc.versions();
-    const sysInfo = await uc.getSystemInfo();
-    setInterval(() => {
-      if (debugMenu?.hasAttribute?.('hidden')) return;
-      let children = [
-        debugMenu.children.item(0).querySelectorAll('span'),
-        debugMenu.children.item(1).querySelectorAll('code'),
-      ];
-
-      [...children[0], ...children[1]].forEach((el, i) => {
-        switch (i) {
-          case 0: el.textContent = fps.toFixed(0); break;
-          case 1: el.textContent = new Date().toISOString(); break;
-          case 2: el.textContent = innerWidth.toString().concat('×', innerHeight, ' / ', outerWidth, '×', outerHeight); break;
-          case 3: el.textContent = `${refreshRate.toString()} (${(1000 / refreshRate.value).toFixed(2)}ms)`; break;
-          case 4: el.textContent = uc?.pid?.(); break;
-          case 5: el.textContent = o?.formatTime((uc?.appUptime?.() ?? -1000) / 1000); break;
-
-          case 6: el.textContent = versions.electron; break;
-          case 7: el.textContent = versions.node; break;
-          case 8: el.textContent = versions.chrome; break;
-          case 9: el.textContent = versions.v8; break;
-          case 10: el.textContent = versions.uc; break;
-
-          case 11: el.textContent = sysInfo.platform; break;
-          case 12: el.textContent = sysInfo.wm; break;
-          case 13: el.textContent = sysInfo.distro; break;
-          case 14: el.textContent = sysInfo.kernel; break;
-          case 15: el.textContent = sysInfo.desktop; break;
-          default: break;
-        }
-      });
-    }, 1000 / refreshRate.value);
-  </script>
   <link rel="manifest" href="../manifest.json">
-  <script>
-    const CACHE_NAME = 'uc-cache-v1';
-    const urlsToCache = [
-      '/public/index.html',
-      '/public/function-preview.html',
-      '/public/help.html',
-      '/public/manual.html',
-      '/public/settings.html',
-      '/public/show-array.html',
-      '/public/assets/style.css',
-      '/public/script.js',
-      '/public/libs/module.js',
-      '/public/libs/module+math.js',
-      '/public/libs/npm/@babel-runtime@7.29.2-helpers-defineProperty-+esm.js',
-      '/public/libs/npm/@babel-runtime@7.29.2-helpers-extends-+esm.js',
-      '/public/libs/npm/complex.js@2.4.3-+esm.js',
-      '/public/libs/npm/decimal.js@10.6.0-+esm.js',
-      '/public/libs/npm/escape-latex@1.2.0-+esm.js',
-      '/public/libs/npm/fraction.js@5.3.4-+esm.js',
-      '/public/libs/npm/javascript-natural-sort@0.7.1-+esm.js',
-      '/public/libs/npm/seedrandom@3.0.5-+esm.js',
-      '/public/libs/npm/tiny-emitter@2.1.0-+esm.js',
-      '/public/libs/npm/typed-function@4.2.2-+esm.js',
-      '/public/libs/simply-beautiful+esm.js',
-      '/public/libs/showdown+esm.js',
-      '/public/libs/math+esm.js',
-      '/public/libs/math-import.js',
-      '/public/libs/katex+esm.js',
-      '/public/libs/html2canvas+esm.js',
-      '/public/libs/highlight.js',
-      '/favicon.png',
-      '/favicon.svg',
-      '/favicon.ico',
-    ];
-
-    // Install event: cache core assets
-    self.addEventListener('install', (event) => {
-      event.waitUntil(
-        caches.open(CACHE_NAME)
-          .then((cache) => cache.addAll(urlsToCache))
-      );
-    });
-
-    // Fetch event: serve from cache first, fallback to network
-    self.addEventListener('fetch', (event) => {
-      event.respondWith(
-        caches.match(event.request)
-          .then((response) => response || fetch(event.request))
-      );
-    });
-  </script>
 
   <!-- <script src="./libs/nerdamer/nerdamer.core.js"></script>
   <script src="./libs/nerdamer/Algebra.js"></script>

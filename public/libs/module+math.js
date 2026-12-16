@@ -21,6 +21,7 @@ import { create, all, docs } from './math+esm.js';
     codeStyle, (performance.now() / 1000).toFixed(4).padStart(10), ''
   );
 })();
+const { renderToString } = await import('./katex+esm.js');
 
 console.debug('Starting %cmodule+math.js%c', codeStyle, '');
 try {
@@ -355,7 +356,6 @@ const m = Object.setPrototypeOf({
      */
     function checkFunctionNode(arg) {
       let el = $n('calc-func');
-      el.setAttribute('calc-type', arg.fn.toString());
       el.innerHTML =
         `<span class="func-name">${check(arg.fn)}</span><calc-op>(</calc-op>`+
         arg.args
@@ -509,7 +509,7 @@ const m = Object.setPrototypeOf({
           }).join('');
         }
         return `<calc-str${
-          Array.from(value).length > 100 ? ` underline oncontextmenu="${
+          Array.from(value).length > 100 ? ` underline oncontextmenu="event.preventDefault();${
             `o.contextMenu(event.target,[{label:'Show expanded string',click:async()=>{let res=await storage.compressor.compressText(${JSON.stringify(JSON.stringify(arg))});uc.openNewWindow('./function-preview.html?function='+encodeURIComponent(res))}}])`.toSafeHTML()
           }"` : ''
         }>${escapeInvisibleChars(Array.from(value).slice(0, 100).join('')).concat(Array.from(value).length > 100 ? '\u2026' : '')}</calc-str>`;
@@ -570,7 +570,7 @@ const m = Object.setPrototypeOf({
      */
     function checkArrayNode(arg) {
       if (arg.items.toString().length > 100)
-        return `<calc-op>[</calc-op><span underline oncontextmenu="${
+        return `<calc-op>[</calc-op><span underline oncontextmenu="event.preventDefault();${
           `o.contextMenu(event.target,[{label:\'Show expanded array node\',click:async()=>{let res=await storage.compressor.compressText(${JSON.stringify(JSON.stringify(arg))});uc.openNewWindow(\'./show-array.html?array=\'+encodeURIComponent(res))}}])`.toSafeHTML()
         }">…</span>${arg.items.length}<calc-op>]</calc-op>`;
       return `<calc-op>[</calc-op>${arg.items.map(subarg => check(subarg)).join('<calc-sep>,</calc-sep>')}<calc-op>]</calc-op>`;
@@ -609,7 +609,7 @@ const m = Object.setPrototypeOf({
      */
     function checkMatrix(arg) {
       if (arg.toString().length > 100)
-        return `<calc-op>[</calc-op><span underline oncontextmenu="${
+        return `<calc-op>[</calc-op><span underline oncontextmenu="event.preventDefault();${
           `o.contextMenu(event.target,[{label:\'Show expanded matrix\',click:async()=>{let res=await storage.compressor.compressText(${JSON.stringify(JSON.stringify(arg))});uc.openNewWindow(\'./show-array.html?array=\'+encodeURIComponent(res))}}])`.toSafeHTML()
         }">…</span>${arg.size().join('×')}<calc-op>]</calc-op>`;
       return `<calc-op>[</calc-op>${arg
@@ -661,7 +661,7 @@ const m = Object.setPrototypeOf({
      * @returns {string}
      */
     function checkHelp(arg) {
-      return `<calc-help><span underline oncontextmenu="${
+      return `<calc-help><span underline oncontextmenu="event.preventDefault();${
         `o.contextMenu(event.target,[{label:\'Show help\',click:()=>{uc.openNewWindow(\'./help.html?function=\'+encodeURIComponent(${JSON.stringify(arg.doc.name)}))}}])`.toSafeHTML()
       }">${arg.doc.name}</span></calc-help>`;
     }
@@ -985,16 +985,41 @@ const m = Object.setPrototypeOf({
     const d = m.pollardRho(n);
     return [...m.factorize(d), ...m.factorize(n / d)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   },
-  copyOutput: function() {
+  copyOutput: function(type = 'normal') {
+    const text =
+      type === 'katex'
+        ? math.parse(calcDisplay.content[1]).toTex()
+        : type === 'mathml'
+          ? renderToString(math.parse(calcDisplay.content[1]).toTex(), { output: 'mathml' })
+          : calcDisplay.content[1];
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(
-        // TODO
-        $('calc-res').dataset.content
-      ).then(() => {
-        new Toast('Result copied successfully.', 'success', 'assets/icons/success.svg');
+      navigator.clipboard.writeText(text).then(() => {
+        new Toast('Result copied successfully.', 'success');
       }).catch(error => {
-        new Toast('An error has occured while copying result.\n' + error, 'error', 'assets/icons/error.svg');
+        new Toast('An error has occured while copying result.\n' + error, 'error');
       });
+    } else {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999999px';
+      textarea.style.top = '-9999999px';
+
+      document.body.appendChild(textarea);
+
+      try {
+        textarea.focus();
+        textarea.select();
+        const success = document.execCommand('copy');
+        if (!success)
+          new Toast('An error has occured while copying result.\nCannot copy text to clipboard', 'error');
+        else
+          new Toast('Result copied successfully.', 'success');
+      } catch (error) {
+        new Toast('An error has occured while copying result.\n' + error, 'error');
+      } finally {
+        document.body.removeChild(textarea);
+      }
     }
   },
   formatNumber: function(input) {
@@ -1492,6 +1517,7 @@ class CalcDisplay {
     result.innerHTML = text;
     calcRes.oncontextmenu = (e) => {
       if (e.target !== calcRes) return;
+      e.preventDefault();
       o.contextMenu(e, [
         { label: 'Copy formatted result', click: () => m.copyOutput() },
         { label: 'Copy LaTeX', click: () => m.copyOutput('katex') },
@@ -1503,7 +1529,7 @@ class CalcDisplay {
               resultSettings.outputMode === 'parse'
                 ? ((resultSettings.outputMode = 'evaluate'), false)
                 : ((resultSettings.outputMode = 'parse'), true),
-          }) },
+          }), get checked() { return resultSettings.outputMode === 'parse' } },
         { label: 'Show simplified expression', click: () =>
           calcDisplay.evaluate({}, {
             toggleOutputMode: true,
@@ -1511,10 +1537,33 @@ class CalcDisplay {
               calcDisplay.resultSettings.number === 'fraction'
                 ? ((resultSettings.outputMode = 'evaluate'), 'number')
                 : ((resultSettings.outputMode = 'simplify'), 'fraction'),
-          }) },
+          }), get checked() { return resultSettings.outputMode === 'simplify' } },
         { type: 'separator' },
         { label: 'Show other notations', click: () => m.toggleResultTypesDialog() },
-      ])
+      ]);
+      console.log([
+        { label: 'Copy formatted result', click: () => m.copyOutput() },
+        { label: 'Copy LaTeX', click: () => m.copyOutput('katex') },
+        { label: 'Copy MathML', click: () => m.copyOutput('mathml') },
+        { type: 'separator' },
+        { label: 'Show parsed expression', click: () =>
+          calcDisplay.evaluate({}, {
+            parse:
+              resultSettings.outputMode === 'parse'
+                ? ((resultSettings.outputMode = 'evaluate'), false)
+                : ((resultSettings.outputMode = 'parse'), true),
+          }), get checked() { return resultSettings.outputMode === 'parse' } },
+        { label: 'Show simplified expression', click: () =>
+          calcDisplay.evaluate({}, {
+            toggleOutputMode: true,
+            number:
+              calcDisplay.resultSettings.number === 'fraction'
+                ? ((resultSettings.outputMode = 'evaluate'), 'number')
+                : ((resultSettings.outputMode = 'simplify'), 'fraction'),
+          }), get checked() { return resultSettings.outputMode === 'simplify' } },
+        { type: 'separator' },
+        { label: 'Show other notations', click: () => m.toggleResultTypesDialog() },
+      ]);
     };
     // TODO: fix factorization
 
@@ -1841,6 +1890,7 @@ try {
   );
   menu.find(a => a.label === 'Help').submenu = helpMenuItems;
 } catch (e) { console.warn('Failed to import help:\n', e); }
+console.debug('Finised %cmodule+math.js%c', codeStyle, '');
 
 export {
   m, CalcDisplay, ButtonDisplay, Button, ButtonRow, ButtonGroup,

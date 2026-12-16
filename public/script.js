@@ -2,20 +2,26 @@
  * Required Notice: Copyright Ⓒ 2026 PhantomusBiscuit (https://phantomusbiscuit.github.io/ultimate-calculator)
  */
 
-import {
+const {
   CalcDisplay, ButtonDisplay, parser, m, getHelpMenuItems,
-} from './libs/module+math.js';
-import {
+} = await import('./libs/module+math.js');
+const {
   colors, N, codeStyle, settings, Settings,
   $, $$, $n, $body, $main, o, lastCursorNode, storage, Toast,
-} from './libs/module.js';
+} = await import('./libs/module.js');
 // #region - This part is only present in development
 Object.entries({
   $, $$, $n, $body, $main, parser, m, settings, Settings,
   storage, storage, getHelpMenuItems, Toast
 }).forEach(item => window[item[0]] = item[1]);
 // #endregion
+window.Toast = Toast;
 
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js')
+    .then((reg) => console.debug('Service Worker registered'))
+    .catch((err) => console.error('Registration failed', err));
+}
 var _append = function() { return append(arguments[1]) };
 var evaluate = async function() {
   let res = N;
@@ -58,7 +64,7 @@ Object.defineProperty(window, 'resultSettings', {
 const PARENTHESIS = new Set(['(', ')', '[', ']', '{', '}']);
 const OPERATORS = new Set([
   '+', '-', '*', '/', '%', '‰', '‱',
-  '^', '!', '&', '|', '~',
+  '^', '!', '&', '|', '~', '÷',
   '×', '–', '—', '.*', '.*', '<<', '=',
   '>>', '>>>', '==', '!=', '<', '>', '<=', '>=',
   'and', 'or', 'not', 'xor', 'in', 'to', 'mod',
@@ -93,7 +99,7 @@ const FUNCTIONS = new Set([...MATH_ENTRIES.keys()].filter(a => typeof math.expre
 const FUNCTION_PATTERN = new RegExp(`\\b(${[...FUNCTIONS].join('|')})\\b`, 'g');
 
 var calcDisplay = new CalcDisplay(
-  null, CSS.px(225), { append: true },
+  null, 'auto', { append: true },
   ['calculator']
 );
 window.calcDisplay = calcDisplay;
@@ -556,11 +562,12 @@ async function main() {
   let /** @type {ChildNode | Text} */ textNode = calcInput.firstChild;
   let lastHighlightText = '';
   calcInput.enterKeyHint = 'enter';
+  calcInput.inputMode = 'none';
   calcInput.contentEditable = 'plaintext-only';
   calcInput.spellcheck = false;
 
   function keydownEvent() {
-    calcInput = calcDisplay.screen('calculator').$('calc-input');
+    calcInput.inputMode = 'none';
     calcDisplay.setInputText(calcInput.textContent);
     calcDisplay.evaluate({}, { saveToHistory: false });
     calcInput.childNodes.forEach(item => item instanceof HTMLBRElement && item.remove());
@@ -635,6 +642,9 @@ async function main() {
     e.preventDefault();
     calcDisplay.evaluate({}, { saveToHistory: true });
   });
+  calcInput.addEventListener('pointerdown', () => {
+    calcInput.inputMode = '';
+  });
   // calcInput.addEventListener('paste', e => {
   //   e.preventDefault();
   //   const text = e.clipboardData.getData('text/plain').replaceAll(/\n|\r/gi, '').toWellFormed();
@@ -695,8 +705,47 @@ var moveCursor = offset => {
   //   Array(offset).fill().forEach(() => o.setCursorPosition($('calc-input'), 1));
   o.setCursorPosition($('calc-input'), o.getCursorNodeInfo().startOffset + offset);
 };
+function deleteBeforeCaret(el) {
+  function previousTextNode(root, node) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let prev = null, cur;
+    while ((cur = walker.nextNode())) {
+      if (cur === node) return prev;
+      prev = cur;
+    }
+    return null;
+  }
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return;
+  const range = sel.getRangeAt(0);
+  if (!el.contains(range.startContainer)) return;
+  if (!range.collapsed) { range.deleteContents(); return; }
+  const node = range.startContainer;
+  const offset = range.startOffset;
+  if (offset > 0) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      node.textContent =
+        node.textContent.slice(0, offset - 1) +
+        node.textContent.slice(offset);
+      range.setStart(node, offset - 1);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  } else {
+    const prev = previousTextNode(el, node);
+    if (prev) {
+      const newOffset = prev.textContent.length;
+      prev.textContent = prev.textContent.slice(0, -1);
+      range.setStart(prev, Math.min(newOffset, prev.textContent.length));
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  }
+}
 var backspace = () => {
-  focusInput(); uc.simulateBackspace();
+  focusInput(); deleteBeforeCaret($('calc-input'));
 };
 var _delete = () => {
   focusInput(); uc.simulateKey('Delete');
@@ -1026,7 +1075,7 @@ async function updateHistoryMenu() {
     let parsedOutput = item.output && JSON.parse(JSON.stringify(item.output), math.reviver);
     let div = Object.assign($n('div'), {
       className: 'entry',
-      innerHTML: `<span class="key">${item.input.toSafeHTML()}</span><span class="value">${m.format(parsedOutput)}</span>`,
+      innerHTML: `<span class="key">${item.input.toSafeHTML() || '&nbsp;'}</span><span class="value">${m.format(parsedOutput)}</span>`,
     });
     div.setAttribute('data-input', item.input);
     div.setAttribute('data-output', String(parsedOutput));
@@ -1235,6 +1284,91 @@ const resizeCb = () => {
 }
 window.addEventListener('resize', resizeCb);
 resizeCb(); resizeCb(); $('calc-input').focus();
+
+(async () => {
+  window.addEventListener('error', e =>
+    new Toast('An error has occured.\n' + e.error.message, 'error', 'assets/icons/error.svg')
+  );
+  window.addEventListener('unhandledrejection', e =>
+    new Toast('An error has occured.\n' + e.reason.message, 'error', 'assets/icons/error.svg')
+  );
+  const maximizeBtn = document.querySelector('.global-actions .maximize [class^=mdi]');
+  const alwaysOnTopBtn = document.querySelector('.global-actions .keep-above');
+
+  document.querySelector('.global-actions .keep-above').onclick = () => uc?.toggleKeepOnTop?.();
+  uc?.onWindowState?.(state => {
+    alwaysOnTopBtn.setAttribute('data-on', `${state?.isAlwaysOnTop ?? false}`);
+    maximizeBtn.className = state?.isMaximized ? 'mdi-window-restore' : 'mdi-window-maximize';
+    maximizeBtn.setAttribute('data-on', state.isFullScreen);
+  });
+  uc?.isAlwaysOnTop?.()?.then(state => {
+    alwaysOnTopBtn.setAttribute('data-on', `${state ?? false}`);
+  });
+  uc?.isMaximized?.()?.then(state => {
+    maximizeBtn.className = state ? 'mdi-window-restore' : 'mdi-window-maximize';
+  });
+  const debugMenu = document.querySelector('.debug-status');
+  const refreshRate = CSS.Hz(30);
+  let fps = NaN;
+  const times = [];
+
+  window.addEventListener('keydown', async e => {
+    if (e.key === 'F10' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      debugMenu.toggleAttribute('hidden');
+    }
+    if (e.key === 'F10' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      await navigator.clipboard?.writeText?.(
+        $('.key-value-pairs').textContent.split('\n').map(a => a.trim()).join('\n').trim()
+      );
+      new Toast('Copied debug info successfully', 'success', 'assets/icons/success.svg');
+    }
+  });
+
+  async function loop() {
+    let start = performance.now();
+    requestAnimationFrame(() => {
+      fps = 1000 / (performance.now() - start);
+    });
+    requestAnimationFrame(loop);
+  }
+  loop();
+
+  const versions = uc.versions();
+  const sysInfo = await uc.getSystemInfo();
+  setInterval(() => {
+    if (debugMenu?.hasAttribute?.('hidden')) return;
+    let children = [
+      debugMenu.children.item(0).querySelectorAll('span'),
+      debugMenu.children.item(1).querySelectorAll('code'),
+    ];
+
+    [...children[0], ...children[1]].forEach((el, i) => {
+      switch (i) {
+        case 0: el.textContent = fps.toFixed(0); break;
+        case 1: el.textContent = new Date().toISOString(); break;
+        case 2: el.textContent = innerWidth.toString().concat('×', innerHeight, ' / ', outerWidth, '×', outerHeight); break;
+        case 3: el.textContent = `${refreshRate.toString()} (${(1000 / refreshRate.value).toFixed(2)}ms)`; break;
+        case 4: el.textContent = uc?.pid?.(); break;
+        case 5: el.textContent = o?.formatTime((uc?.appUptime?.() ?? -1000) / 1000); break;
+
+        case 6: el.textContent = versions.electron; break;
+        case 7: el.textContent = versions.node; break;
+        case 8: el.textContent = versions.chrome; break;
+        case 9: el.textContent = versions.v8; break;
+        case 10: el.textContent = versions.uc; break;
+
+        case 11: el.textContent = sysInfo.platform; break;
+        case 12: el.textContent = sysInfo.wm; break;
+        case 13: el.textContent = sysInfo.distro; break;
+        case 14: el.textContent = sysInfo.kernel; break;
+        case 15: el.textContent = sysInfo.desktop; break;
+        default: break;
+      }
+    });
+  }, 1000 / refreshRate.value);
+})();
 
 // setInterval(async () => {
 //   if (calcDisplay.content[0] === '') return;
